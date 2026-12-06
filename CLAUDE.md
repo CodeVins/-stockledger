@@ -31,11 +31,14 @@
 | 2026-12-06 | STAFF도 재고 변동 등록 가능, 원장 처리자를 사장이 조회·필터할 수 있게 (2단계) |
 | 2026-12-06 | 테넌트 격리는 storeId 명시 적용 방식(A) |
 | 2026-12-06 | 수량 타입 소수점 허용(NUMERIC(12,3)) |
+| 2026-12-06 | 입고·공급처 반품은 3단계(발주서와 함께). 2단계는 초기재고·출고·고객반품·폐기·정정 |
+| 2026-12-06 | 동시성: 비관적 락/조건부 UPDATE/낙관적 락을 운영 코드에 모두 두고 설정으로 전환해 비교(접근 A) |
+| 2026-12-06 | 재고를 바꾸는 POST는 Idempotency-Key 필수, 정정은 OWNER·MANAGER만 |
 
 ## 진행 상황
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
-- [ ] 2단계 재고 코어
+- [ ] 2단계 재고 코어 — 설계 작성, 승인 대기 ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md))
 - [ ] 3단계 발주·이동
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
