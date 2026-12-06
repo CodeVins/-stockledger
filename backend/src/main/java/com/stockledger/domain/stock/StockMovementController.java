@@ -5,6 +5,8 @@ import com.stockledger.domain.stock.dto.IssueRequest;
 import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.domain.stock.dto.OpeningRequest;
 import com.stockledger.domain.stock.dto.ReturnRequest;
+import com.stockledger.domain.stock.dto.ReverseRequest;
+import org.springframework.web.bind.annotation.PathVariable;
 import com.stockledger.global.security.LoginMember;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,15 @@ public class StockMovementController {
                                      @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
                                      @Valid @RequestBody ReturnRequest req) {
         return movementService.returnIn(me, key, req);
+    }
+
+    @PostMapping("/api/ledger/{id}/reverse")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public MovementResponse reverse(@AuthenticationPrincipal LoginMember me,
+                                    @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                    @PathVariable Long id, @Valid @RequestBody(required = false) ReverseRequest req) {
+        return movementService.reverse(me, key, id, req == null ? new ReverseRequest(null) : req);
     }
 
     @PostMapping("/api/disposals")

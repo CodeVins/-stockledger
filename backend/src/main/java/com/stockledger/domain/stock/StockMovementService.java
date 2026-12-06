@@ -9,6 +9,7 @@ import com.stockledger.domain.stock.dto.IssueRequest;
 import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.domain.stock.dto.OpeningRequest;
 import com.stockledger.domain.stock.dto.ReturnRequest;
+import com.stockledger.domain.stock.dto.ReverseRequest;
 import com.stockledger.domain.warehouse.Warehouse;
 import com.stockledger.domain.warehouse.WarehouseService;
 import com.stockledger.global.exception.BusinessException;
@@ -67,6 +68,25 @@ public class StockMovementService {
             assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
             return apply(me, req.itemId(), req.warehouseId(), LedgerType.DISPOSAL,
                     LedgerReason.valueOf(req.reason().name()), req.qty().negate(), req.memo());
+        });
+    }
+
+    /**
+     * 원장 한 행을 되돌린다: 같은 유형·반대 부호·reason=CORRECTION 행을 추가한다.
+     * 실수를 바로잡는 것이므로 비활성 품목·창고여도 허용. 한 행은 한 번만(부분 유니크 인덱스로도 보장).
+     */
+    public MovementResponse reverse(LoginMember me, String key, Long ledgerId, ReverseRequest req) {
+        return run(me, key, "/api/ledger/" + ledgerId + "/reverse", req, () -> {
+            StockLedger original = ledgerRepository.findByIdAndStoreId(ledgerId, me.storeId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.LEDGER_NOT_FOUND));
+            if (original.getReversalOf() != null) {
+                throw new BusinessException(ErrorCode.CANNOT_REVERSE_CORRECTION);
+            }
+            if (ledgerRepository.existsByReversalOf(ledgerId)) {
+                throw new BusinessException(ErrorCode.ALREADY_REVERSED);
+            }
+            return apply(me, original.getItemId(), original.getWarehouseId(), original.getType(),
+                    LedgerReason.CORRECTION, original.getQty().negate(), original.getId(), req.memo());
         });
     }
 

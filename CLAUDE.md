@@ -78,6 +78,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/issues` (purpose SALE·USAGE) | 전체 | ISSUE (−) |
 | `POST /api/returns` (memo 필수) | 전체 | RETURN_IN (+) |
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
+| `POST /api/ledger/{id}/reverse` (memo 선택) | OWNER·MANAGER | 원래 유형, 반대 부호, CORRECTION, 1회만 |
 
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 

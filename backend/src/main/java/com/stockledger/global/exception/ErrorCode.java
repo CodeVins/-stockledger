@@ -41,6 +41,9 @@ public enum ErrorCode {
     STOCK_CONFLICT(HttpStatus.CONFLICT, "동시에 처리 중인 요청이 많습니다. 다시 시도해 주세요."),
     OPENING_NOT_ALLOWED(HttpStatus.CONFLICT, "이미 재고 기록이 있는 품목·창고에는 초기 재고를 등록할 수 없습니다."),
     INACTIVE_TARGET(HttpStatus.CONFLICT, "비활성 품목 또는 창고입니다."),
+    LEDGER_NOT_FOUND(HttpStatus.NOT_FOUND, "원장 기록을 찾을 수 없습니다."),
+    ALREADY_REVERSED(HttpStatus.CONFLICT, "이미 정정된 기록입니다."),
+    CANNOT_REVERSE_CORRECTION(HttpStatus.CONFLICT, "정정 기록은 다시 정정할 수 없습니다."),
 
     // 멱등성
     IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
