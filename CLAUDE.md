@@ -36,13 +36,15 @@
 | 2026-12-06 | 동시성: 비관적 락/조건부 UPDATE/낙관적 락을 운영 코드에 모두 두고 설정으로 전환해 비교(접근 A) |
 | 2026-12-06 | 재고를 바꾸는 POST는 Idempotency-Key 필수, 정정은 OWNER·MANAGER만 |
 | 2026-12-06 | 초기재고를 잘못 넣으면 정정 후 재등록 허용(정정 쌍만 남은 경우) |
+| 2026-12-06 | 3단계를 3-1 발주, 3-2 재고 이동으로 분할. 부분 입고는 CLOSED로 마감 가능. 배치는 Spring Batch |
 | 2026-12-06 | 기본 락 전략 PESSIMISTIC (비교 결과: [docs/benchmarks/2026-12-stock-lock-comparison.md](docs/benchmarks/2026-12-stock-lock-comparison.md)). OPTIMISTIC은 한 행 집중 경합에서 재시도 소진 409 발생 |
 
 ## 진행 상황
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
-- [ ] 3단계 발주·이동
+- [ ] 3-1단계 발주 — 설계 작성, 승인 대기 ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md))
+- [ ] 3-2단계 재고 이동
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
 
