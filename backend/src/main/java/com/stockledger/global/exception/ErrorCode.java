@@ -13,6 +13,7 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
+    CONFLICT(HttpStatus.CONFLICT, "다른 데이터와 충돌합니다. 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다."),
 
     // 인증
@@ -23,7 +24,13 @@ public enum ErrorCode {
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "직원을 찾을 수 없습니다."),
     CANNOT_MODIFY_OWNER(HttpStatus.BAD_REQUEST, "사장 계정의 역할이나 활성 상태는 바꿀 수 없습니다."),
     INVALID_ROLE(HttpStatus.BAD_REQUEST, "직원 역할은 MANAGER 또는 STAFF만 가능합니다."),
-    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다.");
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
+
+    // 기준정보
+    WAREHOUSE_NOT_FOUND(HttpStatus.NOT_FOUND, "창고를 찾을 수 없습니다."),
+    DUPLICATE_WAREHOUSE_NAME(HttpStatus.CONFLICT, "같은 이름의 창고가 이미 있습니다."),
+    SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "공급처를 찾을 수 없습니다."),
+    DUPLICATE_SUPPLIER_NAME(HttpStatus.CONFLICT, "같은 이름의 공급처가 이미 있습니다.");
 
     private final HttpStatus status;
     private final String message;

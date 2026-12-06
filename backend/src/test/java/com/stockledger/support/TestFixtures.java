@@ -68,6 +68,46 @@ public final class TestFixtures {
         return readJson(result);
     }
 
+    public static JsonNode getJson(MockMvc mvc, String token, String url, int expectedStatus) throws Exception {
+        MvcResult result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(url)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().is(expectedStatus)).andReturn();
+        return readJson(result);
+    }
+
+    public static JsonNode patchJson(MockMvc mvc, String token, String url, Object body, int expectedStatus)
+            throws Exception {
+        MvcResult result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(url)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(body)))
+                .andExpect(status().is(expectedStatus)).andReturn();
+        return readJson(result);
+    }
+
+    public static JsonNode putJson(MockMvc mvc, String token, String url, Object body, int expectedStatus)
+            throws Exception {
+        MvcResult result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(json(body)))
+                .andExpect(status().is(expectedStatus)).andReturn();
+        return readJson(result);
+    }
+
+    public static Long createWarehouse(MockMvc mvc, String token, String name) throws Exception {
+        return postJson(mvc, token, "/api/warehouses", Map.of("name", name, "type", "WAREHOUSE"), 201)
+                .get("id").asLong();
+    }
+
+    public static Long createSupplier(MockMvc mvc, String token, String name) throws Exception {
+        return postJson(mvc, token, "/api/suppliers", Map.of("name", name, "leadTimeDays", 2), 201)
+                .get("id").asLong();
+    }
+
+    public static Long createItem(MockMvc mvc, String token, String sku, String name) throws Exception {
+        return postJson(mvc, token, "/api/items", Map.of("sku", sku, "name", name, "unit", "kg"), 201)
+                .get("id").asLong();
+    }
+
     public static JsonNode readJson(MvcResult result) throws Exception {
         String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         return body.isBlank() ? JSON.nullNode() : JSON.readTree(body);
