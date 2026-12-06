@@ -99,6 +99,28 @@ class StockMovementIntegrationTest {
     }
 
     @Test
+    void 초기재고를_정정하면_다시_등록할_수_있다() throws Exception {
+        long wrong = openStock(mvc, owner.token(), itemId, warehouseId, "100").get("ledgerId").asLong();
+        postWithKey(mvc, owner.token(), "/api/ledger/" + wrong + "/reverse", Map.of("memo", "10을 100으로 입력"),
+                newKey(), 201);
+
+        JsonNode reopened = openStock(mvc, owner.token(), itemId, warehouseId, "10");
+        assertThat(reopened.get("onHand").decimalValue()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void 정정되지_않은_기록이_하나라도_있으면_초기재고_409() throws Exception {
+        long wrong = openStock(mvc, owner.token(), itemId, warehouseId, "100").get("ledgerId").asLong();
+        post(owner.token(), "/api/issues", body(1, "purpose", "SALE"), 201);
+        postWithKey(mvc, owner.token(), "/api/ledger/" + wrong + "/reverse", Map.of(), newKey(), 409);
+        post(owner.token(), "/api/returns", body(100, "memo", "보충"), 201);
+        postWithKey(mvc, owner.token(), "/api/ledger/" + wrong + "/reverse", Map.of(), newKey(), 201);
+
+        assertThat(post(owner.token(), "/api/stocks/opening", body(10), 409).get("code").asText())
+                .isEqualTo("OPENING_NOT_ALLOWED");
+    }
+
+    @Test
     void 초기재고_동시_2건은_하나만_성공() throws Exception {
         LoginMember me = new LoginMember(owner.memberId(), owner.storeId(), Role.OWNER);
         OpeningRequest req = new OpeningRequest(itemId, warehouseId, new BigDecimal("5"), null);

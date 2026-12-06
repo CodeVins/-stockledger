@@ -40,7 +40,9 @@ public class StockMovementService {
     public MovementResponse opening(LoginMember me, String key, OpeningRequest req) {
         return run(me, key, "/api/stocks/opening", req, () -> {
             assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
-            if (ledgerRepository.existsByItemIdAndWarehouseId(req.itemId(), req.warehouseId())) {
+            // 잠근 뒤 검사: 동시 초기재고·반품과 겹쳐도 "살아 있는 기록이 없을 때만"이 지켜진다
+            stockService.lockBalance(me.storeId(), req.itemId(), req.warehouseId());
+            if (ledgerRepository.existsLiveEntry(req.itemId(), req.warehouseId())) {
                 throw new BusinessException(ErrorCode.OPENING_NOT_ALLOWED);
             }
             return apply(me, req.itemId(), req.warehouseId(), LedgerType.ADJUSTMENT, LedgerReason.OPENING,

@@ -37,8 +37,8 @@ CREATE INDEX idx_ledger_item_wh_time ON stock_ledger (item_id, warehouse_id, occ
 CREATE INDEX idx_ledger_store_member_time ON stock_ledger (store_id, created_by, occurred_at);
 -- 한 행은 한 번만 정정
 CREATE UNIQUE INDEX uk_ledger_reversal ON stock_ledger (reversal_of) WHERE reversal_of IS NOT NULL;
--- 초기 재고는 품목·창고당 한 번
-CREATE UNIQUE INDEX uk_ledger_opening ON stock_ledger (item_id, warehouse_id) WHERE reason = 'OPENING';
+-- 초기 재고 중복은 서비스가 잔액 행을 잠근 뒤 "정정되지 않은 기록이 없는지" 검사해 막는다
+-- (정정 후 재등록을 허용해야 해서 단순 유니크 인덱스로는 표현할 수 없음)
 
 -- 원장은 추가 전용: 잘못된 기록은 반대 부호의 정정 행으로 바로잡는다
 CREATE FUNCTION stock_ledger_append_only() RETURNS trigger AS $$
@@ -60,3 +60,10 @@ CREATE TABLE idempotency_record (
     created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
     PRIMARY KEY (store_id, idem_key)
 );
+
+-- 1단계에서 저장된 안전재고 정책에도 0 잔액 행을 만들어 현재고·미달 목록에 나오게 한다
+INSERT INTO stock_balance (item_id, warehouse_id, store_id)
+SELECT sp.item_id, sp.warehouse_id, i.store_id
+FROM stock_policy sp
+JOIN item i ON i.id = sp.item_id
+ON CONFLICT (item_id, warehouse_id) DO NOTHING;

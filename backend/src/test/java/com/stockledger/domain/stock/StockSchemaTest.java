@@ -74,13 +74,6 @@ class StockSchemaTest {
     }
 
     @Test
-    void 초기재고_OPENING은_품목창고당_하나() {
-        insertLedger("ADJUSTMENT", "OPENING", "5", null);
-        assertThatThrownBy(() -> insertLedger("ADJUSTMENT", "OPENING", "5", null))
-                .isInstanceOf(DataAccessException.class);
-    }
-
-    @Test
     void 수량_0인_원장은_불가() {
         assertThatThrownBy(() -> insertLedger("ISSUE", "SALE", "0", null))
                 .isInstanceOf(DataAccessException.class);

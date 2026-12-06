@@ -60,7 +60,7 @@
 
 | 업무 | API | 원장 유형 / 부호 | 권한 | 규칙 |
 | --- | --- | --- | --- | --- |
-| 초기 재고 | `POST /api/stocks/opening` | ADJUSTMENT + , reason=OPENING | OWNER·MANAGER | 해당 (품목, 창고)에 원장 행이 하나도 없을 때만. 있으면 409 `OPENING_NOT_ALLOWED` |
+| 초기 재고 | `POST /api/stocks/opening` | ADJUSTMENT + , reason=OPENING | OWNER·MANAGER | 해당 (품목, 창고)에 **정정되지 않은** 원장 행이 없을 때만(정정 쌍만 있으면 재등록 가능 — 2026-12-06 사용자 결정). 잔액 행을 잠근 뒤 검사. 있으면 409 `OPENING_NOT_ALLOWED` |
 | 출고 | `POST /api/issues` | ISSUE − , reason=SALE\|USAGE | 전체 | 가용 재고(on_hand − allocated) 부족 시 409 `INSUFFICIENT_STOCK` |
 | 고객 반품 | `POST /api/returns` | RETURN_IN + | 전체 | 메모 필수(사유) |
 | 폐기 | `POST /api/disposals` | DISPOSAL − , reason=EXPIRED\|DAMAGED\|OTHER | 전체 | 가용 부족 시 409. OTHER는 메모 필수 |

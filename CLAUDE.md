@@ -35,6 +35,7 @@
 | 2026-12-06 | 입고·공급처 반품은 3단계(발주서와 함께). 2단계는 초기재고·출고·고객반품·폐기·정정 |
 | 2026-12-06 | 동시성: 비관적 락/조건부 UPDATE/낙관적 락을 운영 코드에 모두 두고 설정으로 전환해 비교(접근 A) |
 | 2026-12-06 | 재고를 바꾸는 POST는 Idempotency-Key 필수, 정정은 OWNER·MANAGER만 |
+| 2026-12-06 | 초기재고를 잘못 넣으면 정정 후 재등록 허용(정정 쌍만 남은 경우) |
 | 2026-12-06 | 기본 락 전략 PESSIMISTIC (비교 결과: [docs/benchmarks/2026-12-stock-lock-comparison.md](docs/benchmarks/2026-12-stock-lock-comparison.md)). OPTIMISTIC은 한 행 집중 경합에서 재시도 소진 409 발생 |
 
 ## 진행 상황
@@ -75,7 +76,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 **API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
 | 경로 | 권한 | 원장 |
 | --- | --- | --- |
-| `POST /api/stocks/opening` | OWNER·MANAGER | ADJUSTMENT/OPENING (+), 원장 기록 없을 때만 |
+| `POST /api/stocks/opening` | OWNER·MANAGER | ADJUSTMENT/OPENING (+), 정정되지 않은 기록이 없을 때만(잘못 넣었으면 정정 후 재등록) |
 | `POST /api/issues` (purpose SALE·USAGE) | 전체 | ISSUE (−) |
 | `POST /api/returns` (memo 필수) | 전체 | RETURN_IN (+) |
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |

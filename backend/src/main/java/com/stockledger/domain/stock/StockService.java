@@ -43,6 +43,17 @@ public class StockService {
         return new AppliedChange(ledger, balance);
     }
 
+    /**
+     * 잔액 행을 만들고(없으면) 트랜잭션 끝까지 잠근다. 같은 품목·창고에 대한 "검사 후 기록" 업무
+     * (초기재고: 살아 있는 기록이 없을 때만)를 락 전략과 무관하게 직렬화하기 위해 쓴다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockBalance(Long storeId, Long itemId, Long warehouseId) {
+        ensureBalance(storeId, itemId, warehouseId);
+        jdbc.queryForObject("SELECT 1 FROM stock_balance WHERE item_id = ? AND warehouse_id = ? FOR UPDATE",
+                Integer.class, itemId, warehouseId);
+    }
+
     /** 수량 0인 잔액 행을 만든다(이미 있으면 그대로). 동시에 호출돼도 PK 충돌 없음. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ensureBalance(Long storeId, Long itemId, Long warehouseId) {
