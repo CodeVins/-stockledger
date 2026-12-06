@@ -71,6 +71,14 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 |
 | `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER |
 
+**API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
+| 경로 | 권한 | 원장 |
+| --- | --- | --- |
+| `POST /api/stocks/opening` | OWNER·MANAGER | ADJUSTMENT/OPENING (+), 원장 기록 없을 때만 |
+| `POST /api/issues` (purpose SALE·USAGE) | 전체 | ISSUE (−) |
+| `POST /api/returns` (memo 필수) | 전체 | RETURN_IN (+) |
+| `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
+
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 
 **재고 변경 경로 (2단계)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:

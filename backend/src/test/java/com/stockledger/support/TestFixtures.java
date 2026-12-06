@@ -108,6 +108,28 @@ public final class TestFixtures {
                 .get("id").asLong();
     }
 
+    /** Idempotency-Key 헤더를 붙인 POST. key가 null이면 헤더 없이 보낸다. */
+    public static JsonNode postWithKey(MockMvc mvc, String token, String url, Object body, String key,
+                                       int expectedStatus) throws Exception {
+        var req = post(url).contentType(MediaType.APPLICATION_JSON).content(json(body))
+                .header(HttpHeaders.AUTHORIZATION, bearer(token));
+        if (key != null) {
+            req.header("Idempotency-Key", key);
+        }
+        return readJson(mvc.perform(req).andExpect(status().is(expectedStatus)).andReturn());
+    }
+
+    public static String newKey() {
+        return UUID.randomUUID().toString();
+    }
+
+    public static JsonNode openStock(MockMvc mvc, String token, Long itemId, Long warehouseId, String qty)
+            throws Exception {
+        return postWithKey(mvc, token, "/api/stocks/opening",
+                Map.of("itemId", itemId, "warehouseId", warehouseId, "qty", new java.math.BigDecimal(qty)),
+                newKey(), 201);
+    }
+
     public static JsonNode readJson(MvcResult result) throws Exception {
         String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         return body.isBlank() ? JSON.nullNode() : JSON.readTree(body);

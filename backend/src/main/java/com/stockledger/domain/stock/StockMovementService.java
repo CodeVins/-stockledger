@@ -1,0 +1,108 @@
+package com.stockledger.domain.stock;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stockledger.domain.item.Item;
+import com.stockledger.domain.item.ItemService;
+import com.stockledger.domain.stock.dto.DisposalRequest;
+import com.stockledger.domain.stock.dto.IssueRequest;
+import com.stockledger.domain.stock.dto.MovementResponse;
+import com.stockledger.domain.stock.dto.OpeningRequest;
+import com.stockledger.domain.stock.dto.ReturnRequest;
+import com.stockledger.domain.warehouse.Warehouse;
+import com.stockledger.domain.warehouse.WarehouseService;
+import com.stockledger.global.exception.BusinessException;
+import com.stockledger.global.exception.ErrorCode;
+import com.stockledger.global.idempotency.IdempotencyService;
+import com.stockledger.global.security.LoginMember;
+import java.math.BigDecimal;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 재고를 바꾸는 업무(초기재고·출고·고객반품·폐기). 각 업무는
+ * executor(트랜잭션·재시도) → idempotency(같은 키 1회) → 대상 검증 → StockService.apply 순서로 실행된다.
+ */
+@Service
+@RequiredArgsConstructor
+public class StockMovementService {
+
+    private final StockCommandExecutor executor;
+    private final IdempotencyService idempotency;
+    private final StockService stockService;
+    private final StockLedgerRepository ledgerRepository;
+    private final ItemService itemService;
+    private final WarehouseService warehouseService;
+    private final ObjectMapper objectMapper;
+
+    public MovementResponse opening(LoginMember me, String key, OpeningRequest req) {
+        return run(me, key, "/api/stocks/opening", req, () -> {
+            assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
+            if (ledgerRepository.existsByItemIdAndWarehouseId(req.itemId(), req.warehouseId())) {
+                throw new BusinessException(ErrorCode.OPENING_NOT_ALLOWED);
+            }
+            return apply(me, req.itemId(), req.warehouseId(), LedgerType.ADJUSTMENT, LedgerReason.OPENING,
+                    req.qty(), req.memo());
+        });
+    }
+
+    public MovementResponse issue(LoginMember me, String key, IssueRequest req) {
+        return run(me, key, "/api/issues", req, () -> {
+            assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
+            return apply(me, req.itemId(), req.warehouseId(), LedgerType.ISSUE,
+                    LedgerReason.valueOf(req.purpose().name()), req.qty().negate(), req.memo());
+        });
+    }
+
+    public MovementResponse returnIn(LoginMember me, String key, ReturnRequest req) {
+        return run(me, key, "/api/returns", req, () -> {
+            assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
+            return apply(me, req.itemId(), req.warehouseId(), LedgerType.RETURN_IN, null, req.qty(), req.memo());
+        });
+    }
+
+    public MovementResponse dispose(LoginMember me, String key, DisposalRequest req) {
+        return run(me, key, "/api/disposals", req, () -> {
+            assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
+            return apply(me, req.itemId(), req.warehouseId(), LedgerType.DISPOSAL,
+                    LedgerReason.valueOf(req.reason().name()), req.qty().negate(), req.memo());
+        });
+    }
+
+    /** 트랜잭션(재시도 포함) 안에서 멱등성 검사 후 업무를 실행한다. */
+    MovementResponse run(LoginMember me, String key, String path, Object request, Supplier<MovementResponse> work) {
+        String fingerprint = "POST " + path + " " + toJson(request);
+        return executor.execute(() ->
+                idempotency.run(me.storeId(), key, fingerprint, MovementResponse.class, work));
+    }
+
+    MovementResponse apply(LoginMember me, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
+                           BigDecimal delta, String memo) {
+        return apply(me, itemId, warehouseId, type, reason, delta, null, memo);
+    }
+
+    MovementResponse apply(LoginMember me, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
+                           BigDecimal delta, Long reversalOf, String memo) {
+        String trimmedMemo = memo == null || memo.isBlank() ? null : memo.trim();
+        return MovementResponse.from(stockService.apply(new StockChange(me.storeId(), itemId, warehouseId, type,
+                reason, delta, reversalOf, me.memberId(), trimmedMemo)));
+    }
+
+    /** 품목·창고가 로그인 매장 소속(아니면 404)이고 활성(아니면 409)인지 확인. */
+    private void assertActiveTarget(Long storeId, Long itemId, Long warehouseId) {
+        Item item = itemService.get(storeId, itemId);
+        Warehouse warehouse = warehouseService.get(storeId, warehouseId);
+        if (!item.isActive() || !warehouse.isActive()) {
+            throw new BusinessException(ErrorCode.INACTIVE_TARGET);
+        }
+    }
+
+    private String toJson(Object request) {
+        try {
+            return objectMapper.writeValueAsString(request);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}
