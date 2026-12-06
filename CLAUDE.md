@@ -79,6 +79,10 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/returns` (memo 필수) | 전체 | RETURN_IN (+) |
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
 | `POST /api/ledger/{id}/reverse` (memo 선택) | OWNER·MANAGER | 원래 유형, 반대 부호, CORRECTION, 1회만 |
+| `GET /api/stocks?warehouseId=&belowSafety=&keyword=` | 전체 | 현재고(잔액 행 기준, 정책 left join) |
+| `GET /api/stocks/{itemId}/ledger?warehouseId=&from=&to=&memberId=` | 전체 | 원장 최신순, 처리자 이름, reversed, 기본 50건 |
+
+안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
 
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 
