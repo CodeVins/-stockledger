@@ -1,0 +1,54 @@
+package com.stockledger.domain.stock;
+
+import com.stockledger.domain.stock.strategy.LockStrategyType;
+import com.stockledger.domain.stock.strategy.StockLockStrategy;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 재고 수량을 바꾸는 유일한 경로. 잔액 갱신(락 전략)과 원장 기록을 같은 트랜잭션에서 한다.
+ * 트랜잭션은 호출자(StockCommandExecutor)가 연다 — 낙관적 락 재시도가 트랜잭션 전체를 다시 실행하도록.
+ * 대상(품목·창고) 소속·활성 검증은 호출자 책임.
+ */
+@Service
+public class StockService {
+
+    private final StockLockStrategy strategy;
+    private final StockLedgerRepository ledgerRepository;
+    private final JdbcTemplate jdbc;
+
+    public StockService(List<StockLockStrategy> strategies, @Value("${stock.lock-strategy}") LockStrategyType type,
+                        StockLedgerRepository ledgerRepository, JdbcTemplate jdbc) {
+        this.strategy = strategies.stream().filter(s -> s.type() == type).findFirst()
+                .orElseThrow(() -> new IllegalStateException("No StockLockStrategy for " + type));
+        this.ledgerRepository = ledgerRepository;
+        this.jdbc = jdbc;
+    }
+
+    public LockStrategyType strategyType() {
+        return strategy.type();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AppliedChange apply(StockChange c) {
+        ensureBalance(c.storeId(), c.itemId(), c.warehouseId());
+        BalanceSnapshot balance = strategy.apply(c.itemId(), c.warehouseId(), c.delta());
+        StockLedger ledger = ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(),
+                c.type(), c.reason(), c.delta(), c.reversalOf(), Instant.now(), c.memberId(), c.memo()));
+        return new AppliedChange(ledger, balance);
+    }
+
+    /** 수량 0인 잔액 행을 만든다(이미 있으면 그대로). 동시에 호출돼도 PK 충돌 없음. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void ensureBalance(Long storeId, Long itemId, Long warehouseId) {
+        jdbc.update("""
+                INSERT INTO stock_balance(item_id, warehouse_id, store_id) VALUES (?, ?, ?)
+                ON CONFLICT (item_id, warehouse_id) DO NOTHING
+                """, itemId, warehouseId, storeId);
+    }
+}

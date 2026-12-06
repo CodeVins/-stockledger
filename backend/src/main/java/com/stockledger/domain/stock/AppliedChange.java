@@ -1,0 +1,5 @@
+package com.stockledger.domain.stock;
+
+/** 기록된 원장 행과 갱신 직후 잔액. */
+public record AppliedChange(StockLedger ledger, BalanceSnapshot balance) {
+}

@@ -73,6 +73,10 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 
+**재고 변경 경로 (2단계)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:
+`StockCommandExecutor.execute`(트랜잭션 + 낙관적 충돌 시 최대 10회 재시도) → `StockService.apply(StockChange)`(`propagation=MANDATORY`: `ensureBalance` → `StockLockStrategy.apply` → 원장 INSERT).
+`stock_balance`를 바꾸는 SQL은 `domain/stock/strategy/`의 세 구현(PESSIMISTIC / CONDITIONAL / OPTIMISTIC)과 `ensureBalance`에만 있다. 전략은 `stock.lock-strategy` 설정으로 고른다. `StockBalance`·`StockLedger` 엔티티는 `@Immutable`(조회 전용).
+
 **설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
 
 **알려진 한계 (1단계에서 받아들임)**

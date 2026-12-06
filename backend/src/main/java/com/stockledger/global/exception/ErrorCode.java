@@ -34,7 +34,11 @@ public enum ErrorCode {
     SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "공급처를 찾을 수 없습니다."),
     DUPLICATE_SUPPLIER_NAME(HttpStatus.CONFLICT, "같은 이름의 공급처가 이미 있습니다."),
     ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "품목을 찾을 수 없습니다."),
-    DUPLICATE_SKU(HttpStatus.CONFLICT, "같은 SKU의 품목이 이미 있습니다.");
+    DUPLICATE_SKU(HttpStatus.CONFLICT, "같은 SKU의 품목이 이미 있습니다."),
+
+    // 재고
+    INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "가용 재고가 부족합니다."),
+    STOCK_CONFLICT(HttpStatus.CONFLICT, "동시에 처리 중인 요청이 많습니다. 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

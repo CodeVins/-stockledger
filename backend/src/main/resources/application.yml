@@ -20,6 +20,10 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
+stock:
+  # 동시성 제어 방식: PESSIMISTIC | CONDITIONAL | OPTIMISTIC (비교 결과: docs/benchmarks/)
+  lock-strategy: PESSIMISTIC
+
 jwt:
   # 기본값 없음: 운영에서 JWT_SECRET이 없으면 기동 실패. 로컬은 application-local.yml
   secret: ${JWT_SECRET}
