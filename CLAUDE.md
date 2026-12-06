@@ -34,7 +34,7 @@
 
 ## 진행 상황
 
-- [x] 1단계 기반 — 구현 완료 2026-12-06, 테스트 58개 통과, 최종 리뷰 진행 중 (브랜치 `feat/foundation`) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
+- [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (브랜치 `feat/foundation`) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [ ] 2단계 재고 코어
 - [ ] 3단계 발주·이동
 - [ ] 4단계 조회·배포
@@ -68,5 +68,11 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER |
 
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
+
+**설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
+
+**알려진 한계 (1단계에서 받아들임)**
+- 이미 발급된 JWT는 만료(2시간)까지 유효하다. 비활성화된 직원도, MANAGER→STAFF로 강등된 직원도 그 사이 기존 토큰으로 이전 권한을 쓸 수 있다. 해결은 refresh token 도입 또는 요청마다 회원 상태 확인 — 화면 단계에서 검토.
+- 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).
 
 **환경 메모**: 이 PC의 `python`은 Windows 스토어 스텁이라 동작하지 않는다. 파일 수정은 Edit 도구로.

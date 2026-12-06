@@ -85,3 +85,8 @@ clean {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// 로컬 실행은 local 프로파일(개발용 JWT 비밀키) — 운영 이미지는 java -jar로 실행하므로 영향 없음
+tasks.named('bootRun') {
+	systemProperty 'spring.profiles.active', System.getProperty('spring.profiles.active', 'local')
+}
