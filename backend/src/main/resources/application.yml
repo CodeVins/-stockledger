@@ -21,7 +21,8 @@ spring:
     time-zone: Asia/Seoul
 
 stock:
-  # 동시성 제어 방식: PESSIMISTIC | CONDITIONAL | OPTIMISTIC (비교 결과: docs/benchmarks/)
+  # 동시성 제어 방식: PESSIMISTIC | CONDITIONAL | OPTIMISTIC — 비교 결과 PESSIMISTIC 채택
+  # (docs/benchmarks/2026-12-stock-lock-comparison.md)
   lock-strategy: PESSIMISTIC
 
 jwt:
