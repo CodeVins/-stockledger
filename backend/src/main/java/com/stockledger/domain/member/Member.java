@@ -1,6 +1,8 @@
 package com.stockledger.domain.member;
 
 import com.stockledger.global.common.BaseTimeEntity;
+import com.stockledger.global.exception.BusinessException;
+import com.stockledger.global.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -56,5 +58,33 @@ public class Member extends BaseTimeEntity {
 
     public boolean isOwner() {
         return role == Role.OWNER;
+    }
+
+    /** 매장당 OWNER는 1명: OWNER의 역할은 못 바꾸고, 누구도 OWNER로 바꿀 수 없다. */
+    public void changeRole(Role newRole) {
+        assertNotOwner();
+        if (newRole == Role.OWNER) {
+            throw new BusinessException(ErrorCode.INVALID_ROLE);
+        }
+        this.role = newRole;
+    }
+
+    public void deactivate() {
+        assertNotOwner();
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.passwordHash = encodedPassword;
+    }
+
+    private void assertNotOwner() {
+        if (isOwner()) {
+            throw new BusinessException(ErrorCode.CANNOT_MODIFY_OWNER);
+        }
     }
 }

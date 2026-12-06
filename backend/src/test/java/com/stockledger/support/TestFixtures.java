@@ -41,6 +41,14 @@ public final class TestFixtures {
                 .get("accessToken").asText();
     }
 
+    /** OWNER 토큰으로 직원을 등록하고 그 직원으로 로그인한 토큰을 돌려준다. */
+    public static String createMember(MockMvc mvc, String ownerToken, String role) throws Exception {
+        String email = uniqueEmail();
+        postJson(mvc, ownerToken, "/api/members",
+                Map.of("name", "직원", "email", email, "password", PASSWORD, "role", role), 201);
+        return login(mvc, email, PASSWORD);
+    }
+
     public static String bearer(String token) {
         return "Bearer " + token;
     }

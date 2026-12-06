@@ -17,7 +17,13 @@ public enum ErrorCode {
 
     // 인증
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
-    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
+
+    // 직원
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "직원을 찾을 수 없습니다."),
+    CANNOT_MODIFY_OWNER(HttpStatus.BAD_REQUEST, "사장 계정의 역할이나 활성 상태는 바꿀 수 없습니다."),
+    INVALID_ROLE(HttpStatus.BAD_REQUEST, "직원 역할은 MANAGER 또는 STAFF만 가능합니다."),
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다.");
 
     private final HttpStatus status;
     private final String message;

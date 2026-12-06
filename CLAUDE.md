@@ -17,6 +17,10 @@
 - 수량은 소수점 허용: DB `NUMERIC(12,3)`, Java `BigDecimal`.
 - 삭제 대신 `active=false` 비활성화.
 - 테스트는 Testcontainers PostgreSQL로만 돌린다(H2 금지).
+- 에러는 `BusinessException(ErrorCode)`로 던지고 응답은 `{"code","message"}`. 새 에러는 `ErrorCode` enum에 추가.
+- 컨트롤러는 `@AuthenticationPrincipal LoginMember me`로 로그인 사용자(memberId, storeId, role)를 받는다. 권한은 `@PreAuthorize("hasRole('OWNER')")` 식.
+- 이메일은 `Member.normalizeEmail`(trim+소문자)로 저장·조회. 로그인 실패는 사유와 무관하게 401 `INVALID_CREDENTIALS`.
+- 시각 컬럼은 `TIMESTAMPTZ` ↔ `Instant`(`BaseTimeEntity`의 createdAt/updatedAt).
 
 ## 결정 기록
 
@@ -38,4 +42,20 @@
 
 ## 구조 · 실행
 
-(1단계 구현 후 채움)
+```
+docker-compose.yml        # 로컬 PostgreSQL 17 (db/user/pw: stockledger)
+backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
+  src/main/java/com/stockledger/
+    domain/<도메인>/       # 엔티티·Repository·Service·Controller·dto/ 를 도메인별로 묶음
+    global/{common,config,exception,security}
+  src/main/resources/db/migration/   # Flyway (V1__init.sql ...). JPA는 ddl-auto=validate
+  src/test/java/com/stockledger/support/  # @IntegrationTest(Testcontainers PG 싱글턴), TestFixtures
+```
+
+**실행** (Docker Desktop이 켜져 있어야 함)
+- DB: 루트에서 `docker compose up -d`
+- 앱: `cd backend && ./gradlew bootRun` → http://localhost:8080
+- 테스트: `cd backend && ./gradlew test` (Testcontainers가 `postgres:17-alpine`을 직접 띄움)
+- 스키마 변경은 새 Flyway 파일(`V2__...sql`)로만. 기존 마이그레이션 수정 금지.
+
+**환경 메모**: 이 PC의 `python`은 Windows 스토어 스텁이라 동작하지 않는다. 파일 수정은 Edit 도구로.
