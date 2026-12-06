@@ -34,7 +34,7 @@
 
 ## 진행 상황
 
-- [ ] 1단계 기반 — 설계 승인(2026-12-06), 구현 계획 작성 완료 ([계획](docs/superpowers/plans/2026-12-06-foundation.md)) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md))
+- [x] 1단계 기반 — 구현 완료 2026-12-06, 테스트 58개 통과, 최종 리뷰 진행 중 (브랜치 `feat/foundation`) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [ ] 2단계 재고 코어
 - [ ] 3단계 발주·이동
 - [ ] 4단계 조회·배포
@@ -57,5 +57,16 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 - 앱: `cd backend && ./gradlew bootRun` → http://localhost:8080
 - 테스트: `cd backend && ./gradlew test` (Testcontainers가 `postgres:17-alpine`을 직접 띄움)
 - 스키마 변경은 새 Flyway 파일(`V2__...sql`)로만. 기존 마이그레이션 수정 금지.
+
+**API 요약 (1단계)** — Swagger UI: http://localhost:8080/swagger-ui.html
+| 경로 | 권한 |
+| --- | --- |
+| `POST /api/auth/signup`, `/login` | 공개 |
+| `GET /api/members/me`, `PATCH /api/members/me/password` | 전체 |
+| `GET·POST /api/members`, `PATCH /api/members/{id}` | OWNER |
+| `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 |
+| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER |
+
+**패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 
 **환경 메모**: 이 PC의 `python`은 Windows 스토어 스텁이라 동작하지 않는다. 파일 수정은 Edit 도구로.
