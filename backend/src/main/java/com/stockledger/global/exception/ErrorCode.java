@@ -30,7 +30,9 @@ public enum ErrorCode {
     WAREHOUSE_NOT_FOUND(HttpStatus.NOT_FOUND, "창고를 찾을 수 없습니다."),
     DUPLICATE_WAREHOUSE_NAME(HttpStatus.CONFLICT, "같은 이름의 창고가 이미 있습니다."),
     SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "공급처를 찾을 수 없습니다."),
-    DUPLICATE_SUPPLIER_NAME(HttpStatus.CONFLICT, "같은 이름의 공급처가 이미 있습니다.");
+    DUPLICATE_SUPPLIER_NAME(HttpStatus.CONFLICT, "같은 이름의 공급처가 이미 있습니다."),
+    ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "품목을 찾을 수 없습니다."),
+    DUPLICATE_SKU(HttpStatus.CONFLICT, "같은 SKU의 품목이 이미 있습니다.");
 
     private final HttpStatus status;
     private final String message;
