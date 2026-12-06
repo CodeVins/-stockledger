@@ -13,6 +13,7 @@
 ## 핵심 원칙
 
 - 재고 수량은 `stock_ledger`(추가 전용 이력)와 `stock_balance`(현재값)에만 존재한다. 수량을 직접 수정하는 API는 만들지 않는다.
+- 원장은 DB 트리거(`trg_stock_ledger_append_only`)로 UPDATE·DELETE가 막혀 있다. 잘못된 기록은 정정 행(`reversal_of`)으로 되돌린다. 잔액은 `CHECK on_hand >= 0`.
 - 테넌트 격리: storeId는 오직 JWT에서 가져와 모든 조회에 명시적으로 적용한다(`findByIdAndStoreId`). 다른 매장 리소스는 404.
 - 수량은 소수점 허용: DB `NUMERIC(12,3)`, Java `BigDecimal`.
 - 삭제 대신 `active=false` 비활성화.
