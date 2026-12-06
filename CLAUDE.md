@@ -30,7 +30,7 @@
 
 ## 진행 상황
 
-- [ ] 1단계 기반 — 설계 작성 완료, 승인 대기 ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md))
+- [ ] 1단계 기반 — 설계 승인(2026-12-06), 구현 계획 작성 완료 ([계획](docs/superpowers/plans/2026-12-06-foundation.md)) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md))
 - [ ] 2단계 재고 코어
 - [ ] 3단계 발주·이동
 - [ ] 4단계 조회·배포
