@@ -41,7 +41,7 @@
 ## 진행 상황
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
-- [x] 2단계 재고 코어 — 구현 완료 2026-12-06, 최종 리뷰 진행 중 (브랜치 `feat/stock-core`) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
+- [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [ ] 3단계 발주·이동
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
