@@ -38,7 +38,11 @@ public enum ErrorCode {
 
     // 재고
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "가용 재고가 부족합니다."),
-    STOCK_CONFLICT(HttpStatus.CONFLICT, "동시에 처리 중인 요청이 많습니다. 다시 시도해 주세요.");
+    STOCK_CONFLICT(HttpStatus.CONFLICT, "동시에 처리 중인 요청이 많습니다. 다시 시도해 주세요."),
+
+    // 멱등성
+    IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
+    IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다.");
 
     private final HttpStatus status;
     private final String message;

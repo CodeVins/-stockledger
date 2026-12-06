@@ -76,6 +76,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 **재고 변경 경로 (2단계)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:
 `StockCommandExecutor.execute`(트랜잭션 + 낙관적 충돌 시 최대 10회 재시도) → `StockService.apply(StockChange)`(`propagation=MANDATORY`: `ensureBalance` → `StockLockStrategy.apply` → 원장 INSERT).
 `stock_balance`를 바꾸는 SQL은 `domain/stock/strategy/`의 세 구현(PESSIMISTIC / CONDITIONAL / OPTIMISTIC)과 `ensureBalance`에만 있다. 전략은 `stock.lock-strategy` 설정으로 고른다. `StockBalance`·`StockLedger` 엔티티는 `@Immutable`(조회 전용).
+멱등성: `IdempotencyService.run(storeId, key, fingerprint, type, action)`을 같은 트랜잭션 안에서 호출 — 키를 `ON CONFLICT DO NOTHING`으로 먼저 넣고, 이미 있으면 저장된 응답 반환(본문 다르면 422). 업무 실패 시 키도 롤백. 오래된 키 정리 배치는 3단계.
 
 **설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
 
