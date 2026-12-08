@@ -54,6 +54,13 @@ public enum ErrorCode {
     RECEIPT_EXCEEDS_ORDER(HttpStatus.BAD_REQUEST, "입고 수량이 남은 주문 수량을 넘습니다."),
     RETURN_EXCEEDS_RECEIVED(HttpStatus.BAD_REQUEST, "반품 수량이 반품 가능한 입고 수량을 넘습니다."),
 
+    // 재고 이동
+    TRANSFER_NOT_FOUND(HttpStatus.NOT_FOUND, "이동 문서를 찾을 수 없습니다."),
+    INVALID_TRANSFER_STATUS(HttpStatus.CONFLICT, "현재 이동 상태에서는 할 수 없는 작업입니다."),
+    TRANSFER_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
+    SAME_WAREHOUSE_TRANSFER(HttpStatus.BAD_REQUEST, "출발 창고와 도착 창고가 같습니다."),
+    RECEIVED_EXCEEDS_SHIPPED(HttpStatus.BAD_REQUEST, "받은 수량이 보낸 수량을 넘습니다."),
+
     // 멱등성
     IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다.");
