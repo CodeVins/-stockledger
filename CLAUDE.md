@@ -47,7 +47,7 @@
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
-- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷·수불부 조회 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
+- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷·수불부 조회·CSV 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
 - [ ] 4-2단계 배포
 - [ ] 화면(React)
 
@@ -120,6 +120,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | 경로 | 권한 | 비고 |
 | --- | --- | --- |
 | `GET /api/reports/monthly-stock?month=yyyy-MM&warehouseId=` | OWNER·MANAGER | (품목, 창고)별 기초·입고·고객반품·이동입고·출고·공급처반품·폐기·이동출고(나가는 열 양수)·조정·기말·기말 이동중. 모두 0인 행 제외, 창고명·sku 순, 페이징 없음 |
+| `GET /api/reports/monthly-stock.csv?month=&warehouseId=` | OWNER·MANAGER | 같은 내용 CSV. UTF-8 BOM, CRLF, 파일명 `수불부_yyyy-MM.csv`(RFC 5987), RFC 4180 따옴표, 텍스트 칸이 `= + - @`로 시작하면 `'` 접두(수식 주입 방지) |
 
 기초 = 전월 `monthly_stock_snapshot`이 매장에 있으면 스냅샷(없는 품목은 0), 없으면 원장 합계. 그달 열은 유형별 순합계(정정 행 상계). 기말 이동중은 이동 문서로 계산(`shipped_at < 월말 ≤ received_at`).
 

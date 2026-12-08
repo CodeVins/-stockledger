@@ -220,4 +220,20 @@ class MonthlyStockReportTest {
         assertThat(rows).extracting(r -> r.get("warehouseName").asText() + "/" + r.get("sku").asText())
                 .containsExactly("1호점/BEAN", "본점/APPLE", "본점/BEAN");
     }
+
+    @Test
+    void CSV_내려받기_헤더() throws Exception {
+        octoberData();
+        var res = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/reports/monthly-stock.csv?month=2026-10")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andReturn().getResponse();
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getContentType()).isEqualTo("text/csv;charset=UTF-8");
+        assertThat(res.getHeader("Content-Disposition"))
+                .contains("filename*=UTF-8''%EC%88%98%EB%B6%88%EB%B6%80_2026-10.csv");
+        byte[] body = res.getContentAsByteArray();
+        String[] lines = new String(body, 3, body.length - 3, java.nio.charset.StandardCharsets.UTF_8).split("\r\n");
+        assertThat(lines[1]).isEqualTo("본점,BEAN,원두,kg,10,5,1,0,2,1,0.5,3,-0.5,9,0");
+    }
 }
