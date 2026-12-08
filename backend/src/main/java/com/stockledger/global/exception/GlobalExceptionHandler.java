@@ -1,5 +1,6 @@
 package com.stockledger.global.exception;
 
+import com.stockledger.domain.transfer.Transfer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,10 +52,12 @@ public class GlobalExceptionHandler {
         return respond(ErrorCode.CONFLICT, ErrorCode.CONFLICT.getMessage());
     }
 
-    /** 발주서(@Version)를 다른 요청이 먼저 바꾼 경우. 재시도하지 않고 새로고침을 안내한다. */
+    /** 문서(@Version: 발주서·이동)를 다른 요청이 먼저 바꾼 경우. 재시도하지 않고 새로고침을 안내한다. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException e) {
-        return respond(ErrorCode.PO_CONFLICT, ErrorCode.PO_CONFLICT.getMessage());
+        ErrorCode code = Transfer.class.getName().equals(e.getPersistentClassName())
+                ? ErrorCode.TRANSFER_CONFLICT : ErrorCode.PO_CONFLICT;
+        return respond(code, code.getMessage());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
