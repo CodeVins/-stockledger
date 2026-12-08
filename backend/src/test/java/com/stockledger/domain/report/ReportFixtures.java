@@ -8,27 +8,27 @@ import java.time.ZoneId;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 과거 달 데이터를 만들기 위해 원장에 직접 INSERT한다(원장은 INSERT만 허용). */
-final class ReportFixtures {
+public final class ReportFixtures {
 
-    static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    public static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private ReportFixtures() {
     }
 
-    static Instant kst(int y, int m, int d) {
+    public static Instant kst(int y, int m, int d) {
         return kst(y, m, d, 12, 0);
     }
 
-    static Instant kst(int y, int m, int d, int hour, int minute) {
+    public static Instant kst(int y, int m, int d, int hour, int minute) {
         return LocalDateTime.of(y, m, d, hour, minute).atZone(KST).toInstant();
     }
 
-    static long insertLedger(JdbcTemplate jdbc, long storeId, long memberId, long itemId, long warehouseId,
+    public static long insertLedger(JdbcTemplate jdbc, long storeId, long memberId, long itemId, long warehouseId,
                              String type, String reason, String qty, Instant occurredAt) {
         return insertLedger(jdbc, storeId, memberId, itemId, warehouseId, type, reason, qty, occurredAt, null);
     }
 
-    static long insertLedger(JdbcTemplate jdbc, long storeId, long memberId, long itemId, long warehouseId,
+    public static long insertLedger(JdbcTemplate jdbc, long storeId, long memberId, long itemId, long warehouseId,
                              String type, String reason, String qty, Instant occurredAt, Long reversalOf) {
         return jdbc.queryForObject("""
                 INSERT INTO stock_ledger(store_id, item_id, warehouse_id, type, reason, qty, reversal_of,

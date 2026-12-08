@@ -54,7 +54,7 @@ class IdempotencyCleanupJobTest {
 
     @Test
     void 스케줄러는_이미_끝난_날짜를_다시_실행해도_예외없이_넘어간다() throws Exception {
-        BatchScheduler scheduler = new BatchScheduler(jobLauncher, autoReorderJob, cleanupJob);
+        BatchScheduler scheduler = new BatchScheduler(jobLauncher, autoReorderJob, cleanupJob, cleanupJob, cleanupJob);
         LocalDate date = uniqueDate();
         assertThat(scheduler.launch(cleanupJob, date)).isEqualTo(BatchStatus.COMPLETED);
         assertThat(scheduler.launch(cleanupJob, date)).isNull();

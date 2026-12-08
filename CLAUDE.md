@@ -47,7 +47,7 @@
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
-- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷·수불부 조회·CSV 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
+- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷·수불부 조회·CSV·배치 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
 - [ ] 4-2단계 배포
 - [ ] 화면(React)
 
@@ -103,7 +103,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 + 이동중(오는 중인 이동) < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
 
-**배치 운영** (`global/batch/`): `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
+**배치 운영** (`global/batch/`, 매장 단위 chunk 1·실패 매장 skip은 `storeStep` 공용): `monthlyCloseJob`(매월 1일 02:00 KST) — runDate의 전월을 매장마다 `MonthlyCloseService.close`(재실행해도 기존 스냅샷 유지). `ledgerReconcileJob`(매일 04:00) — 매장마다 원장 합계 ≠ 잔액 on_hand인 (품목, 창고)를 ERROR 로그, 건수는 StepExecution 컨텍스트 `mismatchCount`(API·알림 없음). `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
 
 **API 요약 (3-2단계 재고 이동)** — REQUESTED → SHIPPED → RECEIVED, REQUESTED만 CANCELED. 재고를 바꾸는 POST는 `Idempotency-Key` 필수. 허용 안 된 전이 409 `INVALID_TRANSFER_STATUS`, 동시 변경 409 `TRANSFER_CONFLICT`, 다른 매장 404 `TRANSFER_NOT_FOUND`
 | 경로 | 권한 | 잔액·원장 |
