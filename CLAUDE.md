@@ -43,7 +43,7 @@
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
-- [ ] 3-1단계 발주 — 구현 중(브랜치 feature/purchasing): 스키마(V3)·엔티티·발주서 API·입고·공급처 반품·자동 발주 로직 완료 ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
+- [ ] 3-1단계 발주 — 구현 완료 2026-12-08(브랜치 feature/purchasing, 테스트 220개, 로컬 시연 확인), 최종 리뷰 대기 ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [ ] 3-2단계 재고 이동
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
@@ -55,7 +55,7 @@ docker-compose.yml        # 로컬 PostgreSQL 17 (db/user/pw: stockledger)
 backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
   src/main/java/com/stockledger/
     domain/<도메인>/       # 엔티티·Repository·Service·Controller·dto/ 를 도메인별로 묶음
-    global/{common,config,exception,security}
+    global/{batch,common,config,exception,idempotency,security}
   src/main/resources/db/migration/   # Flyway (V1__init.sql ...). JPA는 ddl-auto=validate
   src/test/java/com/stockledger/support/  # @IntegrationTest(Testcontainers PG 싱글턴), TestFixtures
 ```
@@ -100,6 +100,8 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
 
+**배치 운영** (`global/batch/`): `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
+
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
 안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
@@ -109,7 +111,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 **재고 변경 경로 (2단계)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:
 `StockCommandExecutor.execute`(트랜잭션 + 낙관적 충돌 시 최대 10회 재시도) → `StockService.apply(StockChange)`(`propagation=MANDATORY`: `ensureBalance` → `StockLockStrategy.apply` → 원장 INSERT).
 `stock_balance`를 바꾸는 SQL은 `domain/stock/strategy/`의 세 구현(PESSIMISTIC / CONDITIONAL / OPTIMISTIC)과 `ensureBalance`에만 있다. 전략은 `stock.lock-strategy` 설정으로 고른다. `StockBalance`·`StockLedger` 엔티티는 `@Immutable`(조회 전용).
-멱등성: `IdempotencyService.run(storeId, key, fingerprint, type, action)`을 같은 트랜잭션 안에서 호출 — 키를 `ON CONFLICT DO NOTHING`으로 먼저 넣고, 이미 있으면 저장된 응답 반환(본문 다르면 422). 업무 실패 시 키도 롤백. 오래된 키 정리 배치는 3단계.
+멱등성: `IdempotencyService.run(storeId, key, fingerprint, type, action)`을 같은 트랜잭션 안에서 호출 — 키를 `ON CONFLICT DO NOTHING`으로 먼저 넣고, 이미 있으면 저장된 응답 반환(본문 다르면 422). 업무 실패 시 키도 롤백. 24시간 지난 키는 `idempotencyCleanupJob`이 매일 지운다.
 
 **설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
 
