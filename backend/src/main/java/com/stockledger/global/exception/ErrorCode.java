@@ -45,6 +45,14 @@ public enum ErrorCode {
     ALREADY_REVERSED(HttpStatus.CONFLICT, "이미 정정된 기록입니다."),
     CANNOT_REVERSE_CORRECTION(HttpStatus.CONFLICT, "정정 기록은 다시 정정할 수 없습니다."),
 
+    // 발주
+    PURCHASE_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "발주서를 찾을 수 없습니다."),
+    PO_LINE_NOT_FOUND(HttpStatus.NOT_FOUND, "발주서 줄을 찾을 수 없습니다."),
+    INVALID_PO_STATUS(HttpStatus.CONFLICT, "현재 발주서 상태에서는 할 수 없는 작업입니다."),
+    PO_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
+    RECEIPT_EXCEEDS_ORDER(HttpStatus.BAD_REQUEST, "입고 수량이 남은 주문 수량을 넘습니다."),
+    RETURN_EXCEEDS_RECEIVED(HttpStatus.BAD_REQUEST, "반품 수량이 반품 가능한 입고 수량을 넘습니다."),
+
     // 멱등성
     IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다.");
