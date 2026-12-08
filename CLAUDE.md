@@ -43,7 +43,7 @@
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
-- [ ] 3-1단계 발주 — 구현 중(브랜치 feature/purchasing): 스키마(V3)·엔티티·발주서 API·입고·공급처 반품 완료 ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
+- [ ] 3-1단계 발주 — 구현 중(브랜치 feature/purchasing): 스키마(V3)·엔티티·발주서 API·입고·공급처 반품·자동 발주 로직 완료 ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [ ] 3-2단계 재고 이동
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
@@ -96,6 +96,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/purchase-orders/{id}/confirm·cancel·close` | OWNER·MANAGER | 확정 시 활성 재확인, expectedAt = 오늘(KST) + 리드타임 |
 | `POST /api/purchase-orders/{id}/receipts` `{lines:[{lineId,qty}],memo}` | 전체 | Idempotency-Key 필수, 201. 줄마다 원장 RECEIPT(+) ref_type=RECEIPT. 남은 수량 초과 400 `RECEIPT_EXCEEDS_ORDER`, 비활성 품목도 허용 |
 | `POST /api/purchase-orders/{id}/returns` `{lineId,qty,memo}` (memo 필수) | 전체 | Idempotency-Key 필수, 201 `MovementResponse`. PARTIALLY_RECEIVED·RECEIVED·CLOSED만. 원장 RETURN_OUT(−) ref_type=PURCHASE_ORDER_LINE. 누적 반품 > 입고 400 `RETURN_EXCEEDS_RECEIVED`, 상태 불변 |
+| `POST /api/purchase-orders/auto-draft` | OWNER·MANAGER | 로그인 매장만 자동 발주 즉시 실행, `{purchaseOrderIds}` |
+
+**자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 

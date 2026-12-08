@@ -1,5 +1,6 @@
 package com.stockledger.domain.purchase;
 
+import com.stockledger.domain.purchase.dto.AutoDraftResponse;
 import com.stockledger.domain.purchase.dto.PurchaseOrderCreateRequest;
 import com.stockledger.domain.purchase.dto.PurchaseOrderDetail;
 import com.stockledger.domain.purchase.dto.PurchaseOrderLinesRequest;
@@ -39,6 +40,7 @@ public class PurchaseOrderController {
 
     private final PurchaseOrderService purchaseOrderService;
     private final PurchaseReceivingService receivingService;
+    private final AutoReorderService autoReorderService;
 
     /** 최신순 고정(Pageable의 sort는 무시), 기본 20건. */
     @GetMapping
@@ -103,5 +105,12 @@ public class PurchaseOrderController {
                                              @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
                                              @PathVariable Long id, @Valid @RequestBody SupplierReturnRequest req) {
         return receivingService.returnToSupplier(me, key, id, req);
+    }
+
+    /** 로그인 매장만 대상으로 자동 발주 로직을 즉시 실행(배치 Job을 거치지 않음). 시연·테스트용. */
+    @PostMapping("/auto-draft")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public AutoDraftResponse autoDraft(@AuthenticationPrincipal LoginMember me) {
+        return new AutoDraftResponse(autoReorderService.draftFor(me.storeId()));
     }
 }
