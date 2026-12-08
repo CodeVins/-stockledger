@@ -45,7 +45,7 @@
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
-- [ ] 3-2단계 재고 이동 — 구현 중(브랜치 feature/transfer): 재고 경로 세 수량 확장·스키마(V4)·엔티티·요청/취소/조회 API 완료 ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
+- [ ] 3-2단계 재고 이동 — 구현 중(브랜치 feature/transfer): 재고 경로 세 수량 확장·스키마(V4)·엔티티·요청/취소/조회·출발/도착 완료 ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
 
@@ -107,10 +107,14 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | 경로 | 권한 | 잔액·원장 |
 | --- | --- | --- |
 | `POST /api/transfers` `{fromWarehouseId,toWarehouseId,memo,lines:[{itemId,qty}]}` | 전체 | 201. 출발 창고 allocated +qty(가용 부족 409 `INSUFFICIENT_STOCK`), 원장 없음. 같은 창고 400 `SAME_WAREHOUSE_TRANSFER` |
+| `POST /api/transfers/{id}/ship` | 전체 | 출발 창고 on_hand·allocated −qty + 원장 TRANSFER_OUT, 도착 창고 in_transit +qty(원장 없음, 잔액 행 자동 생성) |
+| `POST /api/transfers/{id}/receive` `{lines:[{lineId,receivedQty}],memo}` | 전체 | 모든 줄 한 번씩. 도착 창고 on_hand +보낸·in_transit −보낸 + TRANSFER_IN, 손실(보낸 − 받은) > 0이면 on_hand −손실 + ADJUSTMENT/TRANSIT_LOSS. 초과 400 `RECEIVED_EXCEEDS_SHIPPED` |
 | `POST /api/transfers/{id}/cancel` | OWNER·MANAGER | REQUESTED만. 출발 창고 allocated −qty |
 | `GET /api/transfers?status=&fromWarehouseId=&toWarehouseId=` · `GET /api/transfers/{id}` | 전체 | 최신순 20건, 창고 이름·줄 수·손실 여부 / 줄·처리자 이름 |
 
-**문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
+이동 상태 전이는 잔액보다 먼저 flush(`lockDocument`) → 같은 이동을 다른 키로 동시에 처리하면 늦은 쪽이 잔액을 건드리기 전에 409 `TRANSFER_CONFLICT`. 보존 법칙: 품목별 모든 창고 on_hand + in_transit = 처음 − 누적 손실.
+
+**문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
 안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
 

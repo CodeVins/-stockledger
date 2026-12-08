@@ -2,6 +2,7 @@ package com.stockledger.domain.transfer;
 
 import com.stockledger.domain.transfer.dto.TransferCreateRequest;
 import com.stockledger.domain.transfer.dto.TransferDetail;
+import com.stockledger.domain.transfer.dto.TransferReceiveRequest;
 import com.stockledger.domain.transfer.dto.TransferSearchCondition;
 import com.stockledger.domain.transfer.dto.TransferSummary;
 import com.stockledger.global.common.PageResponse;
@@ -61,5 +62,19 @@ public class TransferController {
                                  @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
                                  @PathVariable Long id) {
         return transferService.cancel(me, key, id);
+    }
+
+    @PostMapping("/{id}/ship")
+    public TransferDetail ship(@AuthenticationPrincipal LoginMember me,
+                               @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                               @PathVariable Long id) {
+        return transferService.ship(me, key, id);
+    }
+
+    @PostMapping("/{id}/receive")
+    public TransferDetail receive(@AuthenticationPrincipal LoginMember me,
+                                  @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                  @PathVariable Long id, @Valid @RequestBody TransferReceiveRequest req) {
+        return transferService.receive(me, key, id, req);
     }
 }
