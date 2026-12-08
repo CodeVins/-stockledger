@@ -87,4 +87,15 @@ class MonthlyCloseServiceTest {
         assertThat(closeService.close(owner.storeId(), YearMonth.of(2026, 10))).isEqualTo(1);
         assertThat(snapshots()).extracting(r -> ((Number) r.get("item_id")).longValue()).containsExactly(bean);
     }
+
+    @Test
+    void 끝나지_않은_달은_마감하지_않는다() {
+        ledger("RECEIPT", "1", kst(2026, 10, 5));
+        YearMonth now = YearMonth.now(com.stockledger.domain.purchase.PurchaseOrderService.KST);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> closeService.close(owner.storeId(), now))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> closeService.close(owner.storeId(), now.plusMonths(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(snapshots()).isEmpty();
+    }
 }
