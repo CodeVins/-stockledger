@@ -49,8 +49,14 @@
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [x] 4-1단계 월별 수불부 — 구현 완료 2026-12-08, 테스트 314개(벤치마크 1개는 `BENCH=1`일 때만), 로컬 시연 확인(브랜치 feature/monthly-report, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
-- [ ] 4-2단계 배포
+- [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
 - [ ] 화면(React)
+
+**다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
+- 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
+- 3-2: 요청이 출발 창고 가용을 줄여, 이동 대기 중 출발 창고가 자동 발주 대상이 될 수 있음(설계상 가용 기준)
+- 4-1: 성능 비교 데이터는 처리자 1명이라 `idx_ledger_store_member_time`이 유리하게 측정됨 → 직원 다수 데이터로 재측정 여지
+- 4-1: CSV 엔드포인트의 오류(400/404) 본문은 JSON → 브라우저 내려받기 시 JSON이 열림
 
 ## 구조 · 실행
 
