@@ -47,7 +47,7 @@ public class AutoReorderService {
         return ids;
     }
 
-    /** 정책이 있고, 가용 < 안전재고, 품목·창고·공급처 활성, 진행 중 발주 줄 없음. 결정적 순서. */
+    /** 정책이 있고, 가용 + 이동중(오는 중인 이동) < 안전재고, 품목·창고·공급처 활성, 진행 중 발주 줄 없음. 결정적 순서. */
     private List<Candidate> candidates(Long storeId) {
         return jdbc.query("""
                 SELECT p.item_id, p.warehouse_id, p.supplier_id, p.reorder_qty
@@ -57,7 +57,7 @@ public class AutoReorderService {
                 JOIN supplier s ON s.id = p.supplier_id AND s.active
                 LEFT JOIN stock_balance b ON b.item_id = p.item_id AND b.warehouse_id = p.warehouse_id
                 WHERE i.store_id = ?
-                  AND COALESCE(b.on_hand - b.allocated, 0) < p.safety_stock
+                  AND COALESCE(b.on_hand - b.allocated + b.in_transit, 0) < p.safety_stock
                   AND NOT EXISTS (
                       SELECT 1 FROM purchase_order_line pol
                       JOIN purchase_order po ON po.id = pol.po_id

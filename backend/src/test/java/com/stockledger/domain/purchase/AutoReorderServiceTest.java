@@ -265,4 +265,19 @@ class AutoReorderServiceTest {
         assertThat(postJson(mvc, other.token(), "/api/purchase-orders/auto-draft", Map.of(), 200)
                 .get("purchaseOrderIds")).isEmpty();
     }
+
+    @Test
+    void 이동중_수량이_있으면_미달로_보지_않음() throws Exception {
+        // 2호점 원두: 안전 4, 현재 1 → 본점에서 5를 보내 오는 중이면(1 + 5 ≥ 4) 발주하지 않는다
+        postWithKey(mvc, owner.token(), "/api/returns",
+                Map.of("itemId", bean, "warehouseId", main, "qty", "10", "memo", "보충"), newKey(), 201);
+        long transferId = postWithKey(mvc, owner.token(), "/api/transfers", Map.of("fromWarehouseId", main,
+                "toWarehouseId", second, "lines", List.of(Map.of("itemId", bean, "qty", "5"))), newKey(), 201)
+                .get("id").asLong();
+        postWithKey(mvc, owner.token(), "/api/transfers/" + transferId + "/ship", Map.of(), newKey(), 200);
+
+        autoReorderService.draftFor(owner.storeId());
+        assertThat(autoLines()).noneMatch(l -> l.itemId() == bean && l.warehouseId() == second)
+                .anyMatch(l -> l.itemId() == bean && l.warehouseId() == main); // 본점은 13 − 5 = 8 < 10
+    }
 }

@@ -45,7 +45,7 @@
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
-- [ ] 3-2단계 재고 이동 — 구현 중(브랜치 feature/transfer): 재고 경로 세 수량 확장·스키마(V4)·엔티티·요청/취소/조회·출발/도착 완료 ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
+- [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
 
@@ -99,7 +99,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/purchase-orders/{id}/returns` `{lineId,qty,memo}` (memo 필수) | 전체 | Idempotency-Key 필수, 201 `MovementResponse`. PARTIALLY_RECEIVED·RECEIVED·CLOSED만. 원장 RETURN_OUT(−) ref_type=PURCHASE_ORDER_LINE. 누적 반품 > 입고 400 `RETURN_EXCEEDS_RECEIVED`, 상태 불변 |
 | `POST /api/purchase-orders/auto-draft` | OWNER·MANAGER | 로그인 매장만 자동 발주 즉시 실행, `{purchaseOrderIds}` |
 
-**자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
+**자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 + 이동중(오는 중인 이동) < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
 
 **배치 운영** (`global/batch/`): `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
 
