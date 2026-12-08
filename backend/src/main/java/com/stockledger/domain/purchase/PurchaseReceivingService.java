@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stockledger.domain.purchase.dto.ReceiptLineRequest;
 import com.stockledger.domain.purchase.dto.ReceiptRequest;
 import com.stockledger.domain.purchase.dto.ReceiptResponse;
+import com.stockledger.domain.purchase.dto.SupplierReturnRequest;
+import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.domain.stock.AppliedChange;
 import com.stockledger.domain.stock.LedgerType;
 import com.stockledger.domain.stock.StockChange;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Service;
 public class PurchaseReceivingService {
 
     static final String REF_RECEIPT = "RECEIPT";
+    static final String REF_PO_LINE = "PURCHASE_ORDER_LINE";
 
     private final StockCommandExecutor executor;
     private final IdempotencyService idempotency;
@@ -57,6 +60,19 @@ public class PurchaseReceivingService {
             }
             purchaseOrderRepository.flush();
             return new ReceiptResponse(receipt.getId(), poId, po.getStatus(), lines);
+        });
+    }
+
+    /** 공급처 반품: 원장 RETURN_OUT(−), 발주서 상태는 그대로. 가용 재고가 모자라면 409 INSUFFICIENT_STOCK. */
+    public MovementResponse returnToSupplier(LoginMember me, String key, Long poId, SupplierReturnRequest req) {
+        return run(me, key, "/api/purchase-orders/" + poId + "/returns", req, MovementResponse.class, () -> {
+            PurchaseOrder po = purchaseOrderService.getForChange(me.storeId(), poId);
+            PurchaseOrderLine line = po.returnToSupplier(req.lineId(), req.qty());
+            AppliedChange applied = stockService.apply(new StockChange(me.storeId(), line.getItemId(),
+                    line.getWarehouseId(), LedgerType.RETURN_OUT, null, req.qty().negate(), null, me.memberId(),
+                    req.memo().trim(), REF_PO_LINE, line.getId()));
+            purchaseOrderRepository.flush();
+            return MovementResponse.from(applied);
         });
     }
 

@@ -7,6 +7,8 @@ import com.stockledger.domain.purchase.dto.PurchaseOrderSearchCondition;
 import com.stockledger.domain.purchase.dto.PurchaseOrderSummary;
 import com.stockledger.domain.purchase.dto.ReceiptRequest;
 import com.stockledger.domain.purchase.dto.ReceiptResponse;
+import com.stockledger.domain.purchase.dto.SupplierReturnRequest;
+import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.global.common.PageResponse;
 import com.stockledger.global.security.LoginMember;
 import jakarta.validation.Valid;
@@ -92,5 +94,14 @@ public class PurchaseOrderController {
                                    @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
                                    @PathVariable Long id, @Valid @RequestBody ReceiptRequest req) {
         return receivingService.receive(me, key, id, req);
+    }
+
+    /** 공급처 반품. 전체 권한, Idempotency-Key 필수. */
+    @PostMapping("/{id}/returns")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MovementResponse returnToSupplier(@AuthenticationPrincipal LoginMember me,
+                                             @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                             @PathVariable Long id, @Valid @RequestBody SupplierReturnRequest req) {
+        return receivingService.returnToSupplier(me, key, id, req);
     }
 }
