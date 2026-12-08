@@ -39,6 +39,7 @@
 | 2026-12-06 | 3단계를 3-1 발주, 3-2 재고 이동으로 분할. 부분 입고는 CLOSED로 마감 가능. 배치는 Spring Batch |
 | 2026-12-06 | 기본 락 전략 PESSIMISTIC (비교 결과: [docs/benchmarks/2026-12-stock-lock-comparison.md](docs/benchmarks/2026-12-stock-lock-comparison.md)). OPTIMISTIC은 한 행 집중 경합에서 재시도 소진 409 발생 |
 | 2026-12-08 | 재고 이동: 도착 수량 입력·차이는 이동 손실(TRANSIT_LOSS) 기록, 요청 시 출발 창고 할당, 재고 변경 경로를 실재고·할당·이동중 세 수량으로 확장 |
+| 2026-12-08 | 4단계를 4-1 월별 수불부(조회·성능·정합성 배치), 4-2 배포로 분할. 수불부는 수량만(금액 평가는 확장), 월 단위, 월 마감 스냅샷(PLANNING의 일 단위 대신) + 그달 원장 집계, CSV 내려받기 |
 
 ## 진행 상황
 
@@ -46,7 +47,8 @@
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
-- [ ] 4단계 조회·배포
+- [ ] 4-1단계 월별 수불부 — 설계 승인 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md))
+- [ ] 4-2단계 배포
 - [ ] 화면(React)
 
 ## 구조 · 실행
