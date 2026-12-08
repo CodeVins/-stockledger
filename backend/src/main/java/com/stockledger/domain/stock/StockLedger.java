@@ -67,7 +67,8 @@ public class StockLedger {
     private Instant createdAt;
 
     public StockLedger(Long storeId, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
-                       BigDecimal qty, Long reversalOf, Instant occurredAt, Long createdBy, String memo) {
+                       BigDecimal qty, Long reversalOf, Instant occurredAt, Long createdBy, String memo,
+                       String refType, Long refId) {
         this.storeId = storeId;
         this.itemId = itemId;
         this.warehouseId = warehouseId;
@@ -78,5 +79,7 @@ public class StockLedger {
         this.occurredAt = occurredAt;
         this.createdBy = createdBy;
         this.memo = memo;
+        this.refType = refType;
+        this.refId = refId;
     }
 }

@@ -39,7 +39,8 @@ public class StockService {
         ensureBalance(c.storeId(), c.itemId(), c.warehouseId());
         BalanceSnapshot balance = strategy.apply(c.itemId(), c.warehouseId(), c.delta());
         StockLedger ledger = ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(),
-                c.type(), c.reason(), c.delta(), c.reversalOf(), Instant.now(), c.memberId(), c.memo()));
+                c.type(), c.reason(), c.delta(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),
+                c.refType(), c.refId()));
         return new AppliedChange(ledger, balance);
     }
 

@@ -112,6 +112,12 @@ public class PurchaseOrderService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PURCHASE_ORDER_NOT_FOUND));
     }
 
+    /** 매장 소속 발주서를 커밋 시 version을 반드시 올리는 모드로 읽는다(입고·반품용). */
+    public PurchaseOrder getForChange(Long storeId, Long id) {
+        return purchaseOrderRepository.findForChange(id, storeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PURCHASE_ORDER_NOT_FOUND));
+    }
+
     /** 변경을 DB에 반영(새 줄 id·version 확정)한 뒤 상세를 만든다. */
     PurchaseOrderDetail flushedDetail(PurchaseOrder po) {
         purchaseOrderRepository.flush();

@@ -44,6 +44,7 @@ public enum ErrorCode {
     LEDGER_NOT_FOUND(HttpStatus.NOT_FOUND, "원장 기록을 찾을 수 없습니다."),
     ALREADY_REVERSED(HttpStatus.CONFLICT, "이미 정정된 기록입니다."),
     CANNOT_REVERSE_CORRECTION(HttpStatus.CONFLICT, "정정 기록은 다시 정정할 수 없습니다."),
+    REVERSE_NOT_ALLOWED(HttpStatus.CONFLICT, "발주·이동 문서에서 생긴 기록은 정정할 수 없습니다. 해당 문서에서 처리해 주세요."),
 
     // 발주
     PURCHASE_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "발주서를 찾을 수 없습니다."),

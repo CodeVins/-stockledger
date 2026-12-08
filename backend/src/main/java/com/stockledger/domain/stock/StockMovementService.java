@@ -81,6 +81,10 @@ public class StockMovementService {
         return run(me, key, "/api/ledger/" + ledgerId + "/reverse", req, () -> {
             StockLedger original = ledgerRepository.findByIdAndStoreId(ledgerId, me.storeId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.LEDGER_NOT_FOUND));
+            // 발주·이동 문서에서 생긴 행을 되돌리면 문서 수량과 원장이 어긋난다 → 문서(공급처 반품 등)에서 처리
+            if (original.getRefType() != null) {
+                throw new BusinessException(ErrorCode.REVERSE_NOT_ALLOWED);
+            }
             if (original.getReversalOf() != null) {
                 throw new BusinessException(ErrorCode.CANNOT_REVERSE_CORRECTION);
             }
