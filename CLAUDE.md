@@ -47,7 +47,7 @@
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
-- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
+- [ ] 4-1단계 월별 수불부 — 구현 중(브랜치 feature/monthly-report): 월 마감 스냅샷·수불부 조회 완료 ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
 - [ ] 4-2단계 배포
 - [ ] 화면(React)
 
@@ -115,6 +115,13 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `GET /api/transfers?status=&fromWarehouseId=&toWarehouseId=` · `GET /api/transfers/{id}` | 전체 | 최신순 20건, 창고 이름·줄 수·손실 여부 / 줄·처리자 이름 |
 
 이동 상태 전이는 잔액보다 먼저 flush(`lockDocument`) → 같은 이동을 다른 키로 동시에 처리하면 늦은 쪽이 잔액을 건드리기 전에 409 `TRANSFER_CONFLICT`. 보존 법칙: 품목별 모든 창고 on_hand + in_transit = 처음 − 누적 손실.
+
+**API 요약 (4-1단계 월별 수불부)** — 수량만, 월 = KST [1일 00:00, 다음 달 1일 00:00). month 형식 오류·미래 달 400 `INVALID_INPUT`, 다른 매장 창고 404
+| 경로 | 권한 | 비고 |
+| --- | --- | --- |
+| `GET /api/reports/monthly-stock?month=yyyy-MM&warehouseId=` | OWNER·MANAGER | (품목, 창고)별 기초·입고·고객반품·이동입고·출고·공급처반품·폐기·이동출고(나가는 열 양수)·조정·기말·기말 이동중. 모두 0인 행 제외, 창고명·sku 순, 페이징 없음 |
+
+기초 = 전월 `monthly_stock_snapshot`이 매장에 있으면 스냅샷(없는 품목은 0), 없으면 원장 합계. 그달 열은 유형별 순합계(정정 행 상계). 기말 이동중은 이동 문서로 계산(`shipped_at < 월말 ≤ received_at`).
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
