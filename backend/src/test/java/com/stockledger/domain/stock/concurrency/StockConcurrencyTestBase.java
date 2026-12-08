@@ -7,7 +7,9 @@ import static com.stockledger.support.TestFixtures.signup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stockledger.domain.member.Role;
+import com.stockledger.domain.stock.BalanceDelta;
 import com.stockledger.domain.stock.StockCommandExecutor;
+import com.stockledger.domain.stock.StockChange;
 import com.stockledger.domain.stock.StockMovementService;
 import com.stockledger.domain.stock.StockService;
 import com.stockledger.domain.stock.dto.IssuePurpose;
@@ -205,5 +207,34 @@ abstract class StockConcurrencyTestBase {
         assertThat(ledgerRows("ISSUE")).isEqualTo(1);
         assertThat(onHand()).isEqualByComparingTo("9");
         assertThat(responses.stream().map(MovementResponse::ledgerId).distinct()).hasSize(1);
+    }
+
+    Callable<MovementResponse> allocateOne() {
+        return () -> {
+            executor.execute(() -> stockService.apply(new StockChange(me.storeId(), itemId, warehouseId, null, null,
+                    BalanceDelta.allocated(BigDecimal.ONE), null, me.memberId(), null, null, null)));
+            return null;
+        };
+    }
+
+    @Test
+    void 할당_50건과_출고_50건_동시_재고_60에서_가용_음수_없음() throws Exception {
+        open("60");
+        List<Callable<MovementResponse>> tasks = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            tasks.add(i % 2 == 0 ? allocateOne() : issueOne(newKey()));
+        }
+        Outcome o = runConcurrently(tasks);
+        bench("allocate50-issue50-stock60", o);
+
+        assertThat(o.unexpected()).as("예상 못한 예외: %s", o.failures()).isZero();
+        BigDecimal allocated = jdbc.queryForObject(
+                "select allocated from stock_balance where item_id = ? and warehouse_id = ?", BigDecimal.class,
+                itemId, warehouseId);
+        assertThat(onHand().subtract(allocated).signum()).isGreaterThanOrEqualTo(0);
+        int issued = ledgerRows("ISSUE");
+        assertThat(onHand()).isEqualByComparingTo(new BigDecimal(60 - issued));
+        assertThat(allocated.intValue() + issued).isEqualTo(o.success()).isLessThanOrEqualTo(60);
+        assertThat(ledgerSum()).isEqualByComparingTo(onHand());
     }
 }

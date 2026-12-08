@@ -1,5 +1,6 @@
 package com.stockledger.domain.stock.strategy;
 
+import com.stockledger.domain.stock.BalanceDelta;
 import com.stockledger.domain.stock.BalanceSnapshot;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
@@ -16,7 +17,7 @@ public class OptimisticLockStrategy implements StockLockStrategy {
 
     private final JdbcTemplate jdbc;
 
-    private record Versioned(BigDecimal onHand, BigDecimal allocated, long version) {
+    private record Versioned(BigDecimal available, long version) {
     }
 
     @Override
@@ -25,21 +26,18 @@ public class OptimisticLockStrategy implements StockLockStrategy {
     }
 
     @Override
-    public BalanceSnapshot apply(Long itemId, Long warehouseId, BigDecimal delta) {
+    public BalanceSnapshot apply(Long itemId, Long warehouseId, BalanceDelta delta) {
         Versioned current = jdbc.queryForObject("""
-                SELECT on_hand, allocated, version FROM stock_balance
+                SELECT on_hand - allocated, version FROM stock_balance
                 WHERE item_id = ? AND warehouse_id = ?
-                """, (rs, i) -> new Versioned(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getLong(3)),
-                itemId, warehouseId);
-        if (current.onHand().subtract(current.allocated()).add(delta).signum() < 0) {
+                """, (rs, i) -> new Versioned(rs.getBigDecimal(1), rs.getLong(2)), itemId, warehouseId);
+        if (current.available().add(delta.availableChange()).signum() < 0) {
             throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
         }
-        List<BalanceSnapshot> updated = jdbc.query("""
-                UPDATE stock_balance SET on_hand = on_hand + ?, version = version + 1, updated_at = now()
-                WHERE item_id = ? AND warehouse_id = ? AND version = ?
-                RETURNING on_hand, allocated
-                """, (rs, i) -> new BalanceSnapshot(rs.getBigDecimal(1), rs.getBigDecimal(2)),
-                delta, itemId, warehouseId, current.version());
+        List<BalanceSnapshot> updated = jdbc.query("UPDATE stock_balance SET " + BalanceSql.SET
+                        + " WHERE item_id = ? AND warehouse_id = ? AND version = ? " + BalanceSql.RETURNING,
+                BalanceSql.SNAPSHOT, delta.onHand(), delta.allocated(), delta.inTransit(), itemId, warehouseId,
+                current.version());
         if (updated.isEmpty()) {
             throw new OptimisticConflictException();
         }

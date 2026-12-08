@@ -1,5 +1,6 @@
 package com.stockledger.domain.stock.strategy;
 
+import com.stockledger.domain.stock.BalanceDelta;
 import com.stockledger.domain.stock.BalanceSnapshot;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
@@ -22,13 +23,12 @@ public class ConditionalUpdateStrategy implements StockLockStrategy {
     }
 
     @Override
-    public BalanceSnapshot apply(Long itemId, Long warehouseId, BigDecimal delta) {
-        List<BalanceSnapshot> updated = jdbc.query("""
-                UPDATE stock_balance SET on_hand = on_hand + ?, version = version + 1, updated_at = now()
-                WHERE item_id = ? AND warehouse_id = ? AND on_hand + ? - allocated >= 0
-                RETURNING on_hand, allocated
-                """, (rs, i) -> new BalanceSnapshot(rs.getBigDecimal(1), rs.getBigDecimal(2)),
-                delta, itemId, warehouseId, delta);
+    public BalanceSnapshot apply(Long itemId, Long warehouseId, BalanceDelta delta) {
+        List<BalanceSnapshot> updated = jdbc.query("UPDATE stock_balance SET " + BalanceSql.SET
+                        + " WHERE item_id = ? AND warehouse_id = ? AND (on_hand + ?) - (allocated + ?) >= 0 "
+                        + BalanceSql.RETURNING, BalanceSql.SNAPSHOT,
+                delta.onHand(), delta.allocated(), delta.inTransit(), itemId, warehouseId,
+                delta.onHand(), delta.allocated());
         if (updated.isEmpty()) {
             throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
         }

@@ -100,4 +100,79 @@ abstract class StockServiceTestBase {
         change("2.5");
         assertThat(change("-0.75").balance().onHand()).isEqualByComparingTo("1.750");
     }
+
+    AppliedChange change(LedgerType type, LedgerReason reason, BalanceDelta delta) {
+        return executor.execute(() -> stockService.apply(new StockChange(owner.storeId(), itemId, warehouseId,
+                type, reason, delta, null, owner.memberId(), "테스트", null, null)));
+    }
+
+    BigDecimal column(String name) {
+        return jdbc.queryForObject("select " + name + " from stock_balance where item_id = ? and warehouse_id = ?",
+                BigDecimal.class, itemId, warehouseId);
+    }
+
+    static BigDecimal d(String v) {
+        return new BigDecimal(v);
+    }
+
+    @Test
+    void 할당을_늘리면_가용이_줄고_원장은_없다() {
+        change("10");
+        AppliedChange applied = change(null, null, BalanceDelta.allocated(d("4")));
+        assertThat(applied.ledger()).isNull();
+        assertThat(applied.balance().available()).isEqualByComparingTo("6");
+        assertThat(column("allocated")).isEqualByComparingTo("4");
+        assertThat(ledgerRows()).isEqualTo(1);
+    }
+
+    @Test
+    void 가용보다_많이_할당하면_INSUFFICIENT_STOCK() {
+        change("10");
+        assertThatThrownBy(() -> change(null, null, BalanceDelta.allocated(d("10.001"))))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
+        assertThat(column("allocated")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 출발형_변경은_가용이_그대로() {
+        change("10");
+        change(null, null, BalanceDelta.allocated(d("4")));
+        AppliedChange applied = change(LedgerType.TRANSFER_OUT, null, new BalanceDelta(d("-4"), d("-4"), d("0")));
+        assertThat(applied.balance().onHand()).isEqualByComparingTo("6");
+        assertThat(applied.balance().allocated()).isEqualByComparingTo("0");
+        assertThat(applied.balance().available()).isEqualByComparingTo("6");
+        assertThat(applied.ledger().getQty()).isEqualByComparingTo("-4");
+        assertThat(applied.ledger().getType()).isEqualTo(LedgerType.TRANSFER_OUT);
+    }
+
+    @Test
+    void 이동중_증가와_감소() {
+        AppliedChange incoming = change(null, null, BalanceDelta.inTransit(d("3")));
+        assertThat(incoming.ledger()).isNull();
+        assertThat(incoming.balance().inTransit()).isEqualByComparingTo("3");
+        AppliedChange arrived = change(LedgerType.TRANSFER_IN, null, new BalanceDelta(d("3"), d("0"), d("-3")));
+        assertThat(arrived.balance().onHand()).isEqualByComparingTo("3");
+        assertThat(arrived.balance().inTransit()).isEqualByComparingTo("0");
+        assertThat(ledgerRows()).isEqualTo(1);
+    }
+
+    @Test
+    void 원장_유형없이_실재고를_바꾸면_IllegalArgumentException() {
+        assertThatThrownBy(() -> change(null, null, BalanceDelta.onHand(d("1"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> change(LedgerType.RETURN_IN, null, BalanceDelta.allocated(d("1"))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void applyAll은_결과를_입력순서로_돌려준다() throws Exception {
+        long second = createItem(mvc, owner.token(), "SKU-2", "우유");
+        var results = executor.execute(() -> stockService.applyAll(java.util.List.of(
+                new StockChange(owner.storeId(), second, warehouseId, LedgerType.RETURN_IN, null, d("2"), null,
+                        owner.memberId(), null),
+                new StockChange(owner.storeId(), itemId, warehouseId, LedgerType.RETURN_IN, null, d("1"), null,
+                        owner.memberId(), null))));
+        assertThat(results).extracting(r -> r.ledger().getItemId()).containsExactly(second, itemId);
+    }
 }

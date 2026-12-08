@@ -3,6 +3,8 @@ package com.stockledger.domain.stock;
 import com.stockledger.domain.stock.strategy.LockStrategyType;
 import com.stockledger.domain.stock.strategy.StockLockStrategy;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,11 +38,37 @@ public class StockService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public AppliedChange apply(StockChange c) {
+        return applyAll(List.of(c)).get(0);
+    }
+
+    /**
+     * 여러 변경을 한 트랜잭션에서 적용한다. 잔액 행 락을 항상 (item_id, warehouse_id) 오름차순으로 잡도록
+     * 안정 정렬한 순서로 적용해, 여러 행을 건드리는 업무(재고 이동)끼리 교착되지 않게 한다.
+     * 같은 행의 변경은 입력 순서를 지킨다. 결과는 입력 순서로 돌려준다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<AppliedChange> applyAll(List<StockChange> changes) {
+        Integer[] order = new Integer[changes.size()];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, Comparator.comparing((Integer i) -> changes.get(i).itemId())
+                .thenComparing(i -> changes.get(i).warehouseId()));
+        AppliedChange[] results = new AppliedChange[changes.size()];
+        for (int i : order) {
+            results[i] = applyOne(changes.get(i));
+        }
+        return Arrays.asList(results);
+    }
+
+    private AppliedChange applyOne(StockChange c) {
         ensureBalance(c.storeId(), c.itemId(), c.warehouseId());
         BalanceSnapshot balance = strategy.apply(c.itemId(), c.warehouseId(), c.delta());
-        StockLedger ledger = ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(),
-                c.type(), c.reason(), c.delta(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),
-                c.refType(), c.refId()));
+        StockLedger ledger = c.writesLedger()
+                ? ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(), c.type(),
+                        c.reason(), c.delta().onHand(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),
+                        c.refType(), c.refId()))
+                : null;
         return new AppliedChange(ledger, balance);
     }
 

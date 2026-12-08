@@ -1,5 +1,6 @@
 package com.stockledger.domain.stock.strategy;
 
+import com.stockledger.domain.stock.BalanceDelta;
 import com.stockledger.domain.stock.BalanceSnapshot;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
@@ -21,20 +22,17 @@ public class PessimisticLockStrategy implements StockLockStrategy {
     }
 
     @Override
-    public BalanceSnapshot apply(Long itemId, Long warehouseId, BigDecimal delta) {
-        BalanceSnapshot current = jdbc.queryForObject("""
-                SELECT on_hand, allocated FROM stock_balance
+    public BalanceSnapshot apply(Long itemId, Long warehouseId, BalanceDelta delta) {
+        BigDecimal available = jdbc.queryForObject("""
+                SELECT on_hand - allocated FROM stock_balance
                 WHERE item_id = ? AND warehouse_id = ?
                 FOR UPDATE
-                """, (rs, i) -> new BalanceSnapshot(rs.getBigDecimal(1), rs.getBigDecimal(2)), itemId, warehouseId);
-        if (current.available().add(delta).signum() < 0) {
+                """, BigDecimal.class, itemId, warehouseId);
+        if (available.add(delta.availableChange()).signum() < 0) {
             throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
         }
-        return jdbc.queryForObject("""
-                UPDATE stock_balance SET on_hand = on_hand + ?, version = version + 1, updated_at = now()
-                WHERE item_id = ? AND warehouse_id = ?
-                RETURNING on_hand, allocated
-                """, (rs, i) -> new BalanceSnapshot(rs.getBigDecimal(1), rs.getBigDecimal(2)),
-                delta, itemId, warehouseId);
+        return jdbc.queryForObject("UPDATE stock_balance SET " + BalanceSql.SET
+                        + " WHERE item_id = ? AND warehouse_id = ? " + BalanceSql.RETURNING, BalanceSql.SNAPSHOT,
+                delta.onHand(), delta.allocated(), delta.inTransit(), itemId, warehouseId);
     }
 }

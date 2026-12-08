@@ -109,8 +109,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **패턴**: 도메인 서비스의 `get(storeId, id)`가 매장 소속 검증 + NOT_FOUND를 담당 → 다른 도메인은 이걸 재사용(예: `StockPolicyService`). Querydsl은 `XxxRepositoryCustom` + `XxxRepositoryImpl`. 수정 요청 DTO는 null=변경 없음.
 
-**재고 변경 경로 (2단계)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:
-`StockCommandExecutor.execute`(트랜잭션 + 낙관적 충돌 시 최대 10회 재시도) → `StockService.apply(StockChange)`(`propagation=MANDATORY`: `ensureBalance` → `StockLockStrategy.apply` → 원장 INSERT).
+**재고 변경 경로 (2단계, 3-2에서 세 수량으로 확장)** — 수량을 바꾸는 코드는 이 경로 하나뿐이다:
+`StockCommandExecutor.execute`(트랜잭션 + 낙관적 충돌 시 최대 10회 재시도) → `StockService.apply(StockChange)` / `applyAll(List)`(`propagation=MANDATORY`: 변경마다 `ensureBalance` → `StockLockStrategy.apply` → 원장 INSERT).
+`StockChange`는 `BalanceDelta(onHand, allocated, inTransit)`를 담는다. 전략은 세 컬럼을 한 UPDATE로 더하고 결과 가용(실재고 − 할당) < 0이면 `INSUFFICIENT_STOCK`. **원장은 실재고가 바뀔 때만**(type 없음 ⇔ 실재고 증감 0) → 원장 합계 = 실재고. `applyAll`은 (item_id, warehouse_id) 순으로 안정 정렬해 적용(여러 행을 잠그는 업무의 교착 방지), 결과는 입력 순서.
 `stock_balance`를 바꾸는 SQL은 `domain/stock/strategy/`의 세 구현(PESSIMISTIC / CONDITIONAL / OPTIMISTIC)과 `ensureBalance`에만 있다. 전략은 `stock.lock-strategy` 설정으로 고른다. `StockBalance`·`StockLedger` 엔티티는 `@Immutable`(조회 전용).
 멱등성: `IdempotencyService.run(storeId, key, fingerprint, type, action)`을 같은 트랜잭션 안에서 호출 — 키를 `ON CONFLICT DO NOTHING`으로 먼저 넣고, 이미 있으면 저장된 응답 반환(본문 다르면 422). 업무 실패 시 키도 롤백. 24시간 지난 키는 `idempotencyCleanupJob`이 매일 지운다.
 
