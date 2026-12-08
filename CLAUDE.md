@@ -38,13 +38,14 @@
 | 2026-12-06 | 초기재고를 잘못 넣으면 정정 후 재등록 허용(정정 쌍만 남은 경우) |
 | 2026-12-06 | 3단계를 3-1 발주, 3-2 재고 이동으로 분할. 부분 입고는 CLOSED로 마감 가능. 배치는 Spring Batch |
 | 2026-12-06 | 기본 락 전략 PESSIMISTIC (비교 결과: [docs/benchmarks/2026-12-stock-lock-comparison.md](docs/benchmarks/2026-12-stock-lock-comparison.md)). OPTIMISTIC은 한 행 집중 경합에서 재시도 소진 409 발생 |
+| 2026-12-08 | 재고 이동: 도착 수량 입력·차이는 이동 손실(TRANSIT_LOSS) 기록, 요청 시 출발 창고 할당, 재고 변경 경로를 실재고·할당·이동중 세 수량으로 확장 |
 
 ## 진행 상황
 
 - [x] 1단계 기반 — 구현·최종 리뷰 반영 완료 2026-12-06, 테스트 63개 통과 (main 병합, GitHub: CodeVins/-stockledger) ([설계](docs/superpowers/specs/2026-12-06-foundation-design.md), [계획](docs/superpowers/plans/2026-12-06-foundation.md))
 - [x] 2단계 재고 코어 — 구현 완료 2026-12-06 (리뷰 반영 완료, 테스트 139개) ([설계](docs/superpowers/specs/2026-12-06-stock-core-design.md), [계획](docs/superpowers/plans/2026-12-06-stock-core.md))
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
-- [ ] 3-2단계 재고 이동
+- [ ] 3-2단계 재고 이동 — 설계 작성, 사용자 검토 대기 ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md))
 - [ ] 4단계 조회·배포
 - [ ] 화면(React)
 
