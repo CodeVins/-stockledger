@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { Sheet } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, Select, Table } from '../../components/ui'
@@ -23,14 +23,21 @@ function TypeCell({ r }: { r: LedgerRow }) {
   )
 }
 
+function ItemLink({ r }: { r: LedgerRow }) {
+  return <Link to={`/stocks/${r.itemId}/ledger`} className="font-bold text-blue-800 underline">{r.itemName}</Link>
+}
+
+/** 품목 원장(/stocks/:itemId/ledger) 또는 매장 전체 처리 내역(/activity, OWNER·MANAGER). */
 export default function LedgerPage() {
-  const itemId = Number(useParams().itemId)
+  const itemParam = useParams().itemId
+  const storeWide = itemParam == null
+  const itemId = Number(itemParam)
   const [sp] = useSearchParams()
   const { warehouses, isManager, isOwner } = useSession()
   const [f, setF] = useState({ warehouseId: sp.get('warehouseId') ?? '', from: '', to: '', memberId: '' })
-  const { data: item } = useApi<Item>(`/items/${itemId}`)
+  const { data: item } = useApi<Item>(storeWide ? null : `/items/${itemId}`)
   const { data: members } = useApi<Member[]>(isOwner ? '/members' : null) // 직원 목록은 사장만 볼 수 있다
-  const { rows, loading, error, hasMore, more, reload } = usePaged<LedgerRow>(`/stocks/${itemId}/ledger`, f)
+  const { rows, loading, error, hasMore, more, reload } = usePaged<LedgerRow>(storeWide ? '/ledger' : `/stocks/${itemId}/ledger`, f)
   const [target, setTarget] = useState<LedgerRow>()
   const [memo, setMemo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -55,14 +62,12 @@ export default function LedgerPage() {
     }
   }
 
-  const unit = item?.unit
-
   return (
     <>
-      <PageTitle>{item ? `${item.name} 기록` : '기록'} {item && <span className="text-lg text-slate-700">{item.sku}</span>}</PageTitle>
+      <PageTitle>{storeWide ? '처리 내역' : item ? `${item.name} 기록` : '기록'} {item && <span className="text-lg text-slate-700">{item.sku}</span>}</PageTitle>
       {msg && <Notice kind={msg.kind} onClose={() => setMsg(undefined)}>{msg.text}</Notice>}
 
-      <Card className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Card className="mb-4 grid grid-cols-2 gap-x-3 lg:grid-cols-4">
         <Field label="창고">
           <Select value={f.warehouseId} onChange={set('warehouseId')}>
             <option value="">전체 창고</option>
@@ -88,9 +93,10 @@ export default function LedgerPage() {
             {rows.map((r) => (
               <li key={r.id}>
                 <Card className="p-3">
+                  {storeWide && <ItemLink r={r} />}
                   <div className="flex items-start justify-between gap-2">
                     <TypeCell r={r} />
-                    <Qty value={r.qty} unit={unit} signed className="text-xl" />
+                    <Qty value={r.qty} unit={r.unit} signed className="text-xl" />
                   </div>
                   <div className="mt-1 text-sm text-slate-700">
                     {fmtDateTime(r.occurredAt)} · {r.warehouseName} · {r.createdByName ?? '자동'}
@@ -104,13 +110,14 @@ export default function LedgerPage() {
             ))}
           </ul>
           <div className="hidden md:block">
-            <Table head={['시각', '창고', '유형', '수량', '처리자', '메모', '']}>
+            <Table head={['시각', ...(storeWide ? ['품목'] : []), '창고', '유형', '수량', '처리자', '메모', '']}>
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="whitespace-nowrap">{fmtDateTime(r.occurredAt)}</td>
+                  {storeWide && <td><ItemLink r={r} /></td>}
                   <td>{r.warehouseName}</td>
                   <td><TypeCell r={r} /></td>
-                  <td className="text-right text-lg"><Qty value={r.qty} unit={unit} signed /></td>
+                  <td className="text-right text-lg"><Qty value={r.qty} unit={r.unit} signed /></td>
                   <td>{r.createdByName ?? '자동'}</td>
                   <td>{r.memo}</td>
                   <td>{isManager && canReverse(r) && <Button variant="neutral" onClick={() => setTarget(r)}>정정</Button>}</td>
@@ -125,7 +132,7 @@ export default function LedgerPage() {
       {target && (
         <Sheet title="기록 정정" onClose={() => setTarget(undefined)}>
           <p className="mb-3 text-lg">
-            {fmtDateTime(target.occurredAt)} {ledgerTypeLabel[target.type]} <Qty value={target.qty} unit={unit} signed />
+            {fmtDateTime(target.occurredAt)} {ledgerTypeLabel[target.type]} <Qty value={target.qty} unit={target.unit} signed />
             을(를) 되돌리는 반대 기록을 남깁니다. 원래 기록은 지워지지 않습니다.
           </p>
           <Field label="정정 사유 (선택)"><Input value={memo} maxLength={200} onChange={(e) => setMemo(e.target.value)} /></Field>

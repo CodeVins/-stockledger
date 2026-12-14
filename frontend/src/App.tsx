@@ -45,6 +45,7 @@ export default function App() {
             <Route path="/stocks" element={<StocksPage />} />
             <Route path="/stocks/opening" element={<Manager><OpeningPage /></Manager>} />
             <Route path="/stocks/:itemId/ledger" element={<LedgerPage />} />
+            <Route path="/activity" element={<Manager><LedgerPage key="activity" /></Manager>} />
             <Route path="/receiving" element={<ReceivingListPage />} />
             <Route path="/receiving/:id" element={<ReceiptPage />} />
             <Route path="/purchase-orders" element={<Manager><PurchaseOrdersPage /></Manager>} />

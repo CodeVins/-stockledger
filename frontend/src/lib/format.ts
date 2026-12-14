@@ -73,3 +73,10 @@ export function parseQty(s: string, allowZero = false): number | null {
   const n = Number(t)
   return n > 0 || (allowZero && n === 0) ? n : null
 }
+
+/** "원두 B, 컵 12oz 외 1" — 발주서를 품목으로 알아보게. */
+export function itemsLabel(names: string[], max = 2) {
+  if (names.length === 0) return ''
+  const head = names.slice(0, max).join(', ')
+  return names.length > max ? `${head} 외 ${names.length - max}` : head
+}

@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { parseQty } from '../src/lib/format.ts'
+import { itemsLabel, parseQty } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 
 // 수량: 0보다 크고 소수 3자리까지, 쉼표·공백 허용
@@ -23,5 +23,11 @@ const k2 = keyFor(last, '/issues', { qty: 3 })
 assert.notEqual(k2, k1)
 assert.notEqual(keyFor(last, '/disposals', { qty: 3 }), k2)
 assert.match(k1, /^[0-9a-f]{32}$/)
+
+// 발주서 품목 요약
+assert.equal(itemsLabel([]), '')
+assert.equal(itemsLabel(['원두']), '원두')
+assert.equal(itemsLabel(['원두', '우유']), '원두, 우유')
+assert.equal(itemsLabel(['원두', '우유', '컵', '빨대']), '원두, 우유 외 2')
 
 console.log('lib checks ok')

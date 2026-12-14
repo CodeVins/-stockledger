@@ -3,11 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput } from '../../components/ui'
 import { errorMessage, useApi, useKeyedPost } from '../../lib/api'
-import { fmtDate, fmtQty, parseQty } from '../../lib/format'
+import { fmtDate, fmtQty, itemsLabel, parseQty } from '../../lib/format'
 import type { Page, PoDetail, PoSummary } from '../../lib/types'
 import { PoBadges } from './PurchaseOrdersPage'
 
-/** 입고 받기: 작업 창고로 오는 주문(주문함·일부 입고). 발주서 목록엔 품목 이름이 없어 공급처·도착 예정일로 구분한다. */
+/** 입고 받기: 작업 창고로 오는 주문(주문함·일부 입고). 공급처·품목 이름·도착 예정일로 구분한다. */
 export function ReceivingListPage() {
   const { current } = useSession()
   const params = { warehouseId: current?.id, size: 50 }
@@ -32,7 +32,8 @@ export function ReceivingListPage() {
                   <span className="text-xl font-extrabold">{po.supplierName}</span>
                   <PoBadges po={po} />
                 </div>
-                <div className="mt-1 text-lg">도착 예정 <b>{fmtDate(po.expectedAt)}</b> · {po.lineCount}개 품목 · #{po.id}</div>
+                <div className="mt-1 text-lg font-semibold">{itemsLabel(po.itemNames)}</div>
+                <div className="text-slate-800">도착 예정 <b>{fmtDate(po.expectedAt)}</b> · #{po.id}</div>
               </Link>
             </li>
           ))}

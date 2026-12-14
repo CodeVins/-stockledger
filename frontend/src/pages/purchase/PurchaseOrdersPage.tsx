@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { Badge, Button, Empty, Loading, Notice, PageTitle, Table, Tabs } from '../../components/ui'
 import { api, errorMessage, usePaged } from '../../lib/api'
-import { fmtDate, fmtDateTime, poStatus } from '../../lib/format'
+import { fmtDate, fmtDateTime, itemsLabel, poStatus } from '../../lib/format'
 import type { PoStatus, PoSummary } from '../../lib/types'
 
 type Tab = '' | PoStatus
@@ -62,17 +62,19 @@ export default function PurchaseOrdersPage() {
                     <span className="text-lg font-extrabold">#{po.id} {po.supplierName}</span>
                     <PoBadges po={po} />
                   </div>
-                  <div className="text-slate-700">{po.warehouseName} · {po.lineCount}개 품목 · 도착 예정 {fmtDate(po.expectedAt)}</div>
+                  <div className="font-semibold">{itemsLabel(po.itemNames)}</div>
+                  <div className="text-slate-700">{po.warehouseName} · 도착 예정 {fmtDate(po.expectedAt)}</div>
                 </Link>
               </li>
             ))}
           </ul>
           <div className="hidden md:block">
-            <Table head={['번호', '공급처', '입고 창고', '품목 수', '상태', '작성', '주문', '도착 예정']}>
+            <Table head={['번호', '공급처', '품목', '입고 창고', '품목 수', '상태', '작성', '주문', '도착 예정']}>
               {rows.map((po) => (
                 <tr key={po.id}>
                   <td><Link to={`/purchase-orders/${po.id}`} className="font-bold text-blue-800 underline">#{po.id}</Link></td>
                   <td className="font-bold">{po.supplierName}</td>
+                  <td>{itemsLabel(po.itemNames)}</td>
                   <td>{po.warehouseName}</td>
                   <td className="text-right tabular-nums">{po.lineCount}</td>
                   <td><PoBadges po={po} /></td>
