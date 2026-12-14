@@ -59,7 +59,7 @@ export function ItemsPage() {
 
   return (
     <>
-      <PageTitle actions={<Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '' }); setAdding(true) }}>+ 품목 추가</Button>}>품목</PageTitle>
+      <PageTitle actions={<><Link to="/items/import"><Button variant="neutral">CSV로 등록</Button></Link><Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '' }); setAdding(true) }}>+ 품목 추가</Button></>}>품목</PageTitle>
       <Card className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
         <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
         <label className="flex min-h-12 items-center gap-2 font-bold">
