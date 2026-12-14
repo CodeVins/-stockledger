@@ -69,15 +69,14 @@ export function ItemsPage() {
       {error && <Notice kind="error">{error}</Notice>}
       {loading && rows.length === 0 ? <Loading /> : rows.length === 0 ? <Empty>품목이 없습니다. 먼저 품목을 추가해 주세요.</Empty> : (
         <>
-          <Table head={['SKU', '이름', '단위', '분류', '상태', '']}>
+          <Table head={['이름 (눌러서 수정·안전재고)', 'SKU', '단위', '분류', '상태']}>
             {rows.map((it) => (
               <tr key={it.id}>
+                <td><Link to={`/items/${it.id}`} className="font-bold text-blue-800 underline">{it.name}</Link></td>
                 <td>{it.sku}</td>
-                <td className="font-bold">{it.name}</td>
                 <td>{it.unit}</td>
                 <td>{it.category ?? '-'}</td>
                 <td><ActiveBadge active={it.active} /></td>
-                <td><Link to={`/items/${it.id}`}><Button variant="neutral">수정 · 안전재고</Button></Link></td>
               </tr>
             ))}
           </Table>
@@ -141,7 +140,7 @@ export function ItemDetailPage() {
               <td className="text-right tabular-nums font-bold">{p ? `${fmtQty(p.reorderQty)} ${item.unit}` : '-'}</td>
               <td>
                 <Button variant="neutral" disabled={!suppliers?.length} onClick={() => setPol({
-                  warehouse: w, supplierId: String(p?.supplierId ?? suppliers?.[0]?.id ?? ''),
+                  warehouse: w, supplierId: String(p?.supplierId ?? policies?.[0]?.supplierId ?? ''), // 다른 창고에서 쓰는 공급처, 없으면 직접 고르게
                   safetyStock: p ? String(p.safetyStock) : '', reorderQty: p ? String(p.reorderQty) : '',
                 })}>{p ? '수정' : '설정'}</Button>
               </td>
@@ -166,6 +165,7 @@ export function ItemDetailPage() {
           }).then(reloadPolicies)}>
           <Field label="공급처">
             <Select value={pol.supplierId} onChange={(e) => setPol({ ...pol, supplierId: e.target.value })}>
+              <option value="">선택</option>
               {suppliers?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           </Field>
@@ -190,14 +190,14 @@ export function SuppliersPage() {
       <PageTitle actions={<Button onClick={() => setForm({ name: '', leadTimeDays: '1', contact: '', active: true })}>+ 공급처 추가</Button>}>공급처</PageTitle>
       {error && <Notice kind="error">{error}</Notice>}
       {loading && !data ? <Loading /> : !data?.length ? <Empty>공급처가 없습니다.</Empty> : (
-        <Table head={['이름', '리드타임', '연락처', '상태', '']}>
+        <Table head={['', '이름', '리드타임', '연락처', '상태']}>
           {data.map((s) => (
             <tr key={s.id}>
+              <td><Button variant="neutral" onClick={() => setForm({ id: s.id, name: s.name, leadTimeDays: String(s.leadTimeDays), contact: s.contact ?? '', active: s.active })}>수정</Button></td>
               <td className="font-bold">{s.name}</td>
               <td>{s.leadTimeDays}일</td>
               <td>{s.contact ?? '-'}</td>
               <td><ActiveBadge active={s.active} /></td>
-              <td><Button variant="neutral" onClick={() => setForm({ id: s.id, name: s.name, leadTimeDays: String(s.leadTimeDays), contact: s.contact ?? '', active: s.active })}>수정</Button></td>
             </tr>
           ))}
         </Table>
@@ -237,13 +237,13 @@ export function WarehousesPage() {
       {loading && !data ? <Loading /> : !data?.length ? (
         <Notice kind="warn">아직 창고가 없습니다. 물건을 두는 곳(매장, 창고)을 먼저 추가해 주세요.</Notice>
       ) : (
-        <Table head={['이름', '종류', '상태', '']}>
+        <Table head={['', '이름', '종류', '상태']}>
           {data.map((w) => (
             <tr key={w.id}>
+              <td><Button variant="neutral" onClick={() => setForm({ id: w.id, name: w.name, type: w.type, active: w.active })}>수정</Button></td>
               <td className="font-bold">{w.name}</td>
               <td>{whType[w.type]}</td>
               <td><ActiveBadge active={w.active} /></td>
-              <td><Button variant="neutral" onClick={() => setForm({ id: w.id, name: w.name, type: w.type, active: w.active })}>수정</Button></td>
             </tr>
           ))}
         </Table>
@@ -276,14 +276,14 @@ export function MembersPage() {
       <p className="mb-3 text-slate-800">직원: 출고·폐기·반품·입고·이동 / 매니저: + 발주·수불부·기준정보 / 사장: + 직원 관리</p>
       {error && <Notice kind="error">{error}</Notice>}
       {loading && !data ? <Loading /> : (
-        <Table head={['이름', '이메일', '역할', '상태', '']}>
+        <Table head={['', '이름', '이메일', '역할', '상태']}>
           {data?.map((m) => (
             <tr key={m.id}>
+              <td>{m.id !== me?.id && m.role !== 'OWNER' && <Button variant="neutral" onClick={() => setEdit(m)}>수정</Button>}</td>
               <td className="font-bold">{m.name}</td>
               <td className="break-all">{m.email}</td>
               <td>{roleLabel[m.role]}</td>
               <td><ActiveBadge active={m.active} /></td>
-              <td>{m.id !== me?.id && m.role !== 'OWNER' && <Button variant="neutral" onClick={() => setEdit(m)}>수정</Button>}</td>
             </tr>
           ))}
         </Table>

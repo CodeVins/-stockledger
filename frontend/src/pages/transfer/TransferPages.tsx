@@ -155,7 +155,7 @@ export function TransferFormPage() {
 
 export function TransferDetailPage() {
   const id = Number(useParams().id)
-  const { isManager } = useSession()
+  const { isManager, current, setCurrent, warehouses } = useSession()
   const { data: t, error, setData } = useApi<TransferDetail>(`/transfers/${id}`)
   const [recv, setRecv] = useState<Record<number, string>>({})
   const [memo, setMemo] = useState('')
@@ -201,7 +201,17 @@ export function TransferDetailPage() {
         </ul>
       </Card>
 
-      {t.status === 'SHIPPED' ? (
+      {t.status === 'SHIPPED' && current?.id !== t.toWarehouseId && (
+        <Notice kind="warn">
+          도착 확인은 {t.toWarehouseName}에서 합니다. 지금 작업 창고는 {current?.name}입니다.
+          {warehouses.some((w) => w.id === t.toWarehouseId) && (
+            <Button variant="neutral" className="mt-2 w-full" onClick={() => setCurrent(t.toWarehouseId)}>
+              저는 {t.toWarehouseName}에 있어요 (작업 창고 바꾸기)
+            </Button>
+          )}
+        </Notice>
+      )}
+      {t.status === 'SHIPPED' && current?.id === t.toWarehouseId ? (
         <>
           <p className="mb-2 font-bold">도착한 수량을 확인해 주세요. 모자라면 차이가 이동 손실로 기록됩니다.</p>
           <ul className="mb-4 grid gap-2">
@@ -215,7 +225,7 @@ export function TransferDetailPage() {
                   <QtyInput value={v} aria-label={`${l.itemName} 받은 수량`} onChange={(e) => setRecv({ ...recv, [l.lineId]: e.target.value })} />
                   {n == null && <p className="mt-1 font-bold text-red-700">0 이상 숫자를 입력해 주세요.</p>}
                   {n != null && n > l.qty && <p className="mt-1 font-bold text-red-700">보낸 수량보다 많습니다.</p>}
-                  {n != null && n < l.qty && <p className="mt-1 font-bold text-red-700">손실 {fmtQty(l.qty - n)} 으로 기록됩니다.</p>}
+                  {n != null && n < l.qty && <p className="mt-1 font-bold text-red-700">{fmtQty(l.qty - n)}만큼 이동 손실로 기록됩니다.</p>}
                 </Card>
               </li>
             ))}
