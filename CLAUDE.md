@@ -145,6 +145,17 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 기초 = 전월 `monthly_stock_snapshot`이 매장에 있으면 스냅샷(없는 품목은 0), 없으면 원장 합계. 그달 열은 유형별 순합계(정정 행 상계). 기말 이동중은 이동 문서로 계산(`shipped_at < 월말 ≤ received_at`).
 
+**API 요약 (6단계 재고 실사)** — OPEN → COMPLETED 또는 CANCELED. 창고마다 OPEN 1개(부분 유니크 `uk_stock_count_open`). 허용 안 된 전이 409 `INVALID_COUNT_STATUS`, 다른 매장 404 `STOCK_COUNT_NOT_FOUND`
+| 경로 | 권한 | 비고 |
+| --- | --- | --- |
+| `POST /api/stock-counts` `{warehouseId,memo}` | 전체 | 201. 진행 중이면 409 `COUNT_ALREADY_OPEN` |
+| `GET /api/stock-counts?warehouseId=&status=` · `GET /api/stock-counts/{id}` | 전체 | 최신순 20건, 줄 수·차이 줄 수 / 줄: 센 수량·book·차이·처리자 |
+| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty}` · `DELETE` 같은 경로 | 전체 | 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
+| `POST /api/stock-counts/{id}/complete` | OWNER·MANAGER | Idempotency-Key 필수. 차이(센 − book) ≠ 0인 줄만 on_hand ± 차이 + 원장 ADJUSTMENT/COUNT, ref_type=STOCK_COUNT(정정 불가). 가용 부족 시 전부 롤백 409 |
+| `POST /api/stock-counts/{id}/cancel` | OWNER·MANAGER | OPEN만 |
+
+실사 잠금: 줄 입력은 실사 행 `FOR SHARE`(여러 명이 동시에 세도 됨), 확정·취소는 `FOR UPDATE` 후 줄을 읽는다 → 확정 중 들어온 입력은 기다렸다가 409.
+
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
 안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
