@@ -166,6 +166,8 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 
+**권장 발주 수량** `GET /api/purchase-orders/suggestions?warehouseId=&supplierId=&itemIds=1,2` (OWNER·MANAGER, 제안만 — 자동 발주는 정책 reorder_qty 그대로): 하루 사용량 = 최근 28일 (ISSUE + DISPOSAL + TRANSFER_OUT) 순합계(정정 상계) ÷ 기간(첫 원장부터 오늘까지 일수를 7~28로 자름, KST). 권장 = 올림(하루 × (리드타임 + 7) + 안전재고 − (가용 + 이동중 + ORDERED·PARTIALLY_RECEIVED 남은 수량)), 0 미만 0, 사용 0이면 null("사용 기록 부족"). 리드타임은 supplierId → 정책 공급처 → 0. 응답은 요청 품목 순서, 근거 값 전부 포함. 테스트는 원장 시각을 못 바꾸므로 `now`를 미래로 넘겨 검증
+
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
 안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
