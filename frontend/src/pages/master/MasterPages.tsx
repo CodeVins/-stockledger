@@ -5,8 +5,8 @@ import { useSession } from '../../auth/Session'
 import { Sheet, useDebounced } from '../../components/Pickers'
 import { Badge, Button, Card, Choice, Empty, Field, Input, Loading, Notice, PageTitle, QtyInput, Select, Table } from '../../components/ui'
 import { api, errorMessage, useApi, usePaged } from '../../lib/api'
-import { fmtQty, parseQty, roleLabel } from '../../lib/format'
-import type { Item, Member, Role, StockPolicy, Supplier, Warehouse, WarehouseType } from '../../lib/types'
+import { fmtQty, parseQty, roleLabel, suggestionText } from '../../lib/format'
+import type { Item, Member, ReorderSuggestion, Role, StockPolicy, Supplier, Warehouse, WarehouseType } from '../../lib/types'
 
 const ActiveBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'ok' : 'muted'}>{active ? '사용 중' : '사용 안 함'}</Badge>
 
@@ -132,7 +132,7 @@ export function ItemDetailPage() {
       <h2 className="mb-2 text-xl font-extrabold">창고별 안전재고 · 자동 발주</h2>
       <p className="mb-3 text-slate-800">가용 + 오는 중 수량이 안전재고보다 적으면 매일 03:00에 "발주 수량"만큼 발주서 초안이 만들어집니다.</p>
       {suppliers?.length === 0 && <Notice kind="warn">공급처가 없습니다. 공급처를 먼저 등록해야 정책을 정할 수 있습니다.</Notice>}
-      <Table head={['창고', '공급처', '안전재고', '발주 수량', '']}>
+      <Table head={['창고', '공급처', '안전재고', '발주 수량', '권장', '']}>
         {warehouses.map((w) => {
           const p = policies?.find((x) => x.warehouseId === w.id)
           return (
@@ -141,6 +141,7 @@ export function ItemDetailPage() {
               <td>{p?.supplierName ?? <span className="text-slate-600">설정 안 함</span>}</td>
               <td className="text-right tabular-nums font-bold">{p ? `${fmtQty(p.safetyStock)} ${item.unit}` : '-'}</td>
               <td className="text-right tabular-nums font-bold">{p ? `${fmtQty(p.reorderQty)} ${item.unit}` : '-'}</td>
+              <td>{p ? <SuggestCell itemId={item.id} warehouseId={w.id} supplierId={p.supplierId} unit={item.unit} /> : '-'}</td>
               <td>
                 <Button variant="neutral" disabled={!suppliers?.length} onClick={() => setPol({
                   warehouse: w, supplierId: String(p?.supplierId ?? policies?.[0]?.supplierId ?? ''), // 다른 창고에서 쓰는 공급처, 없으면 직접 고르게
@@ -330,4 +331,15 @@ function BarcodeField({ value, onChange }: { value: string; onChange: (v: string
       </div>
     </Field>
   )
+}
+
+/** 정책 표의 권장 발주 수량(정책 공급처 리드타임 기준). 근거는 마우스를 올리면 보인다. */
+function SuggestCell({ itemId, warehouseId, supplierId, unit }: { itemId: number; warehouseId: number; supplierId: number; unit: string }) {
+  const { data } = useApi<ReorderSuggestion[]>('/purchase-orders/suggestions', { warehouseId, supplierId, itemIds: itemId })
+  const s = data?.[0]
+  if (!s) return <span className="text-slate-600">…</span>
+  const text = suggestionText(s, unit)
+  return s.suggestedQty == null
+    ? <span className="text-slate-600" title={text}>기록 부족</span>
+    : <span className="font-bold tabular-nums text-blue-900" title={text}>{fmtQty(s.suggestedQty)} {unit}</span>
 }

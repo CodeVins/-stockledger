@@ -84,3 +84,7 @@ export interface StockCountDetail {
   createdAt: string; createdByName: string | null; completedAt: string | null; completedByName: string | null
   version: number; lines: StockCountLine[]
 }
+export interface ReorderSuggestion {
+  itemId: number; dailyUsage: number; days: number; leadTimeDays: number; safetyStock: number
+  available: number; inTransit: number; onOrder: number; suggestedQty: number | null
+}

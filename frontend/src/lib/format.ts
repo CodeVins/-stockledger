@@ -1,4 +1,4 @@
-import type { LedgerReason, LedgerType, CountStatus, PoStatus, Role, TransferStatus } from './types'
+import type { LedgerReason, LedgerType, CountStatus, PoStatus, ReorderSuggestion, Role, TransferStatus } from './types'
 
 export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -86,4 +86,13 @@ export const countStatus: Record<CountStatus, [string, Tone]> = {
   OPEN: ['세는 중', 'warn'],
   COMPLETED: ['확정', 'ok'],
   CANCELED: ['취소', 'muted'],
+}
+
+/** 권장 발주 수량과 근거 한 줄. 보유 = 가용 + 오는 중(이동), 진행 중 발주는 따로 적는다. */
+export function suggestionText(s: ReorderSuggestion, unit: string): string {
+  if (s.suggestedQty == null) return '사용 기록 부족 (최근 28일 출고 없음)'
+  const have = s.available + s.inTransit
+  const onOrder = s.onOrder > 0 ? ` − 주문 중 ${fmtQty(s.onOrder)}` : ''
+  const head = s.suggestedQty === 0 ? '주문 안 해도 됨' : `권장 ${fmtQty(s.suggestedQty)}${unit}`
+  return `${head} (하루 ${fmtQty(s.dailyUsage)} × ${s.leadTimeDays + 7}일 + 안전 ${fmtQty(s.safetyStock)} − 보유 ${fmtQty(have)}${onOrder})`
 }

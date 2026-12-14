@@ -44,6 +44,7 @@
 | 2026-12-14 | 배포는 화면까지 다 만든 뒤에. 화면은 "실제로 쓰는" 기준: 직원은 휴대폰(출고·폐기·반품·입고·이동 받기), 사장은 PC(발주·수불부·기준정보). 출고 입구는 홈 버튼과 현재고 줄 두 군데. 업무용이라 큰 글씨·강한 대비·상태는 색+글자 |
 | 2026-12-14 | 로그인 유지: refresh token 대신 요청마다 회원을 DB에서 다시 읽고(비활성 401, 역할은 DB 값) 토큰 수명 7일 (Claude 판단) |
 | 2026-12-14 | 매장 전체 처리 내역 `GET /api/ledger`(OWNER·MANAGER)와 인덱스 `idx_ledger_store_time` 추가(V6): 4-1에서 뺀 인덱스지만 이 경로는 매장 원장 최신순 50건이라 필요. 발주서 목록에 `itemNames` |
+| 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
 
@@ -55,7 +56,7 @@
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
 - [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
-- [ ] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 설계 승인·계획 2026-12-14, 구현 중(실사·바코드·CSV 완료), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 352개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음

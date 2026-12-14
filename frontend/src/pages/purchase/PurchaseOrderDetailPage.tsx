@@ -102,7 +102,7 @@ export default function PurchaseOrderDetailPage() {
       {editing ? (
         <Card className="mb-4">
           <h2 className="mb-3 text-lg font-extrabold">줄 수정</h2>
-          <LinesEditor lines={editing} onChange={setEditing} />
+          <LinesEditor lines={editing} onChange={setEditing} warehouseId={po.warehouseId} supplierId={po.supplierId} />
           <div className="mt-4 flex gap-2">
             <Button disabled={busy || !editReq} onClick={saveLines}>저장</Button>
             <Button variant="neutral" onClick={() => setEditing(undefined)}>취소</Button>

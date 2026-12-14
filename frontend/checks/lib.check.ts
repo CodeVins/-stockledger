@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { itemsLabel, parseQty } from '../src/lib/format.ts'
+import { itemsLabel, parseQty, suggestionText } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 
 // 수량: 0보다 크고 소수 3자리까지, 쉼표·공백 허용
@@ -30,4 +30,11 @@ assert.equal(itemsLabel(['원두']), '원두')
 assert.equal(itemsLabel(['원두', '우유']), '원두, 우유')
 assert.equal(itemsLabel(['원두', '우유', '컵', '빨대']), '원두, 우유 외 2')
 
+// 권장 발주 수량 근거 문장
+const base = { itemId: 1, dailyUsage: 1.5, days: 14, leadTimeDays: 2, safetyStock: 5, available: 7, inTransit: 0, onOrder: 0, suggestedQty: 12 }
+assert.equal(suggestionText(base, 'kg'), '권장 12kg (하루 1.5 × 9일 + 안전 5 − 보유 7)')
+assert.equal(suggestionText({ ...base, onOrder: 4, suggestedQty: 8 }, 'kg'), '권장 8kg (하루 1.5 × 9일 + 안전 5 − 보유 7 − 주문 중 4)')
+assert.equal(suggestionText({ ...base, suggestedQty: null }, 'kg'), '사용 기록 부족 (최근 28일 출고 없음)')
+
+assert.equal(suggestionText({ ...base, suggestedQty: 0 }, 'kg'), '주문 안 해도 됨 (하루 1.5 × 9일 + 안전 5 − 보유 7)')
 console.log('lib checks ok')

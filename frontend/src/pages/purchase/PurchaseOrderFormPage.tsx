@@ -56,7 +56,7 @@ export default function PurchaseOrderFormPage() {
       </Card>
       <Card className="mb-4">
         <h2 className="mb-3 text-lg font-extrabold">주문 품목</h2>
-        <LinesEditor lines={lines} onChange={setLines} />
+        <LinesEditor lines={lines} onChange={setLines} warehouseId={Number(warehouseId) || undefined} supplierId={Number(supplierId) || undefined} />
       </Card>
       {lines.length > 0 && !reqLines && <Notice kind="warn">수량은 0보다 큰 숫자(소수 3자리까지), 단가는 0 이상 숫자로 입력해 주세요.</Notice>}
       <Button type="submit" size="lg" className="w-full" disabled={busy || !reqLines || !supplierId}>
