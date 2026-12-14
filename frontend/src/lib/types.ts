@@ -16,7 +16,7 @@ export interface Me { id: number; name: string; email: string; role: Role; store
 export interface Member { id: number; name: string; email: string; role: Role; active: boolean }
 export interface Warehouse { id: number; name: string; type: WarehouseType; active: boolean }
 export interface Supplier { id: number; name: string; leadTimeDays: number; contact: string | null; active: boolean }
-export interface Item { id: number; sku: string; name: string; unit: string; category: string | null; active: boolean }
+export interface Item { id: number; sku: string; name: string; unit: string; category: string | null; barcode: string | null; active: boolean }
 export interface StockPolicy {
   warehouseId: number; warehouseName: string; supplierId: number; supplierName: string
   safetyStock: number; reorderQty: number

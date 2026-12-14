@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
-import { useDebounced, ConfirmSheet, ItemPicker, Sheet } from '../../components/Pickers'
+import { useDebounced, ConfirmSheet, ItemPicker, SearchBox, Sheet } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput, Table, cx } from '../../components/ui'
 import { api, errorMessage, useApi, useKeyedPost, usePaged } from '../../lib/api'
 import { countStatus, fmtDateTime, fmtQty, parseQty } from '../../lib/format'
@@ -142,7 +142,7 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
       <Notice kind="warn">세는 동안 그 품목은 출고·입고하지 마세요. 센 순간의 장부와 비교해 차이만 조정합니다.</Notice>
       {err && <Notice kind="error" onClose={() => setErr(undefined)}>{err}</Notice>}
       <Card className="mb-3 grid gap-2">
-        <Input type="search" placeholder="품목 이름·SKU·바코드" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="품목 검색" />
+        <SearchBox value={keyword} onChange={setKeyword} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex min-h-12 items-center gap-2 font-bold">
             <input type="checkbox" className="size-6" checked={onlyLeft} onChange={(e) => setOnlyLeft(e.target.checked)} />

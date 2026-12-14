@@ -1,3 +1,4 @@
+import { ScanButton } from '../../components/Scanner'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
@@ -54,11 +55,11 @@ export function ItemsPage() {
   const q = useDebounced(keyword)
   const { rows, loading, error, hasMore, more, reload } = usePaged<Item>('/items', { keyword: q, active: showInactive ? undefined : true })
   const [adding, setAdding] = useState(false)
-  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '' })
+  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '', barcode: '' })
 
   return (
     <>
-      <PageTitle actions={<Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '' }); setAdding(true) }}>+ 품목 추가</Button>}>품목</PageTitle>
+      <PageTitle actions={<Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '' }); setAdding(true) }}>+ 품목 추가</Button>}>품목</PageTitle>
       <Card className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
         <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
         <label className="flex min-h-12 items-center gap-2 font-bold">
@@ -85,11 +86,12 @@ export function ItemsPage() {
       )}
       {adding && (
         <FormSheet title="품목 추가" onClose={() => setAdding(false)} valid={!!(f.sku.trim() && f.name.trim() && f.unit.trim())}
-          save={() => api.post('/items', { ...f, category: f.category.trim() || null }).then(reload)}>
+          save={() => api.post('/items', { ...f, category: f.category.trim() || null, barcode: f.barcode.trim() || null }).then(reload)}>
           <Field label="SKU (품목 코드)" hint="나중에 바꿀 수 없습니다"><Input required maxLength={50} value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
           <Field label="이름"><Input required maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="단위" hint="예: kg, 개, 팩, 박스"><Input required maxLength={20} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
           <Field label="분류 (선택)"><Input maxLength={50} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
+          <BarcodeField value={f.barcode} onChange={(barcode) => setF({ ...f, barcode })} />
         </FormSheet>
       )}
     </>
@@ -103,7 +105,7 @@ export function ItemDetailPage() {
   const { data: item, error, setData } = useApi<Item>(`/items/${id}`)
   const { data: policies, reload: reloadPolicies } = useApi<StockPolicy[]>(`/items/${id}/policies`)
   const { data: suppliers } = useApi<Supplier[]>('/suppliers', { active: true })
-  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; active: boolean }>()
+  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; barcode: string; active: boolean }>()
   const [pol, setPol] = useState<{ warehouse: Warehouse; supplierId: string; safetyStock: string; reorderQty: string }>()
 
   if (error) return <Notice kind="error">{error}</Notice>
@@ -119,9 +121,10 @@ export function ItemDetailPage() {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
           <dt className="font-bold">단위</dt><dd>{item.unit}</dd>
           <dt className="font-bold">분류</dt><dd>{item.category ?? '-'}</dd>
+          <dt className="font-bold">바코드</dt><dd>{item.barcode ?? '-'}</dd>
         </dl>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', active: item.active })}>품목 수정</Button>
+          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', barcode: item.barcode ?? '', active: item.active })}>품목 수정</Button>
           <Link to={`/stocks/${item.id}/ledger`}><Button variant="neutral">기록(원장) 보기</Button></Link>
         </div>
       </Card>
@@ -151,10 +154,11 @@ export function ItemDetailPage() {
 
       {edit && (
         <FormSheet title="품목 수정" onClose={() => setEdit(undefined)} valid={!!(edit.name.trim() && edit.unit.trim())}
-          save={() => api.patch<Item>(`/items/${id}`, { ...edit, category: edit.category.trim() }).then((r) => setData(r.data))}>
+          save={() => api.patch<Item>(`/items/${id}`, { ...edit, category: edit.category.trim(), barcode: edit.barcode.trim() }).then((r) => setData(r.data))}>
           <Field label="이름"><Input maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <Field label="단위"><Input maxLength={20} value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></Field>
           <Field label="분류"><Input maxLength={50} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} /></Field>
+          <BarcodeField value={edit.barcode} onChange={(barcode) => setEdit({ ...edit, barcode })} />
           <ActiveToggle value={edit.active} onChange={(active) => setEdit({ ...edit, active })} />
         </FormSheet>
       )}
@@ -312,5 +316,18 @@ export function MembersPage() {
         </FormSheet>
       )}
     </>
+  )
+}
+
+/** 바코드 입력: 직접 치거나(스캐너 포함) 카메라로 읽기. 비우면 바코드 없음. */
+function BarcodeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="바코드 (선택)" hint="스캐너로 찍거나 숫자를 입력하세요. 비우면 지웁니다.">
+      <div className="flex gap-2">
+        <Input maxLength={50} inputMode="numeric" value={value} className="min-w-0 flex-1"
+          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} onChange={(e) => onChange(e.target.value)} />
+        <ScanButton onCode={onChange} />
+      </div>
+    </Field>
   )
 }

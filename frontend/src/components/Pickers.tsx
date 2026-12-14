@@ -1,7 +1,35 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useApi } from '../lib/api'
+import { api, useApi } from '../lib/api'
 import type { Item, Page, StockRow } from '../lib/types'
+import { ScanButton } from './Scanner'
 import { Button, Empty, Input, Loading, Qty } from './ui'
+
+/**
+ * 검색칸 + 📷 스캔. Enter(USB·블루투스 스캐너도 끝에 Enter를 친다)나 스캔 결과로 onSubmit을 부른다.
+ */
+export function SearchBox({ value, onChange, onSubmit, placeholder = '품목 이름·SKU·바코드', autoFocus }: {
+  value: string; onChange: (v: string) => void; onSubmit?: (v: string) => void; placeholder?: string; autoFocus?: boolean
+}) {
+  return (
+    <div className="mb-3 flex gap-2">
+      <Input type="search" placeholder={placeholder} value={value} autoFocus={autoFocus} aria-label="품목 검색"
+        className="min-w-0 flex-1" onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && value.trim()) {
+            e.preventDefault()
+            onSubmit?.(value.trim())
+          }
+        }} />
+      <ScanButton onCode={(c) => { onChange(c); onSubmit?.(c) }} />
+    </div>
+  )
+}
+
+/** 검색 결과가 정확히 1개면 그 행(바코드 한 번에 고르기), 아니면 undefined. */
+async function exactlyOne<T>(url: string, params: Record<string, unknown>) {
+  const rows = await api.get<Page<T>>(url, { params: { ...params, size: 2 } }).then((r) => r.data.content)
+  return rows.length === 1 ? rows[0] : undefined
+}
 
 /** 입력이 멈춘 뒤 300ms에 값을 넘긴다(검색어마다 요청하지 않게). */
 export function useDebounced<T>(value: T, ms = 300) {
@@ -42,8 +70,8 @@ export function StockPicker({ warehouseId, onPick }: { warehouseId?: number; onP
     { warehouseId, keyword: q, size: 30 })
   return (
     <div>
-      <Input type="search" placeholder="품목 이름 또는 SKU 검색" value={keyword} autoFocus
-        onChange={(e) => setKeyword(e.target.value)} className="mb-3" aria-label="품목 검색" />
+      <SearchBox value={keyword} onChange={setKeyword} autoFocus
+        onSubmit={(k) => exactlyOne<StockRow>('/stocks', { warehouseId, keyword: k }).then((r) => r && onPick(r)).catch(() => {})} />
       <PickList rows={data?.content} loading={loading} error={error} onPick={onPick}
         keyOf={(r) => r.itemId} empty="이 창고에 재고가 있는 품목이 없습니다."
         render={(r) => (
@@ -63,8 +91,8 @@ export function ItemPicker({ onPick }: { onPick: (r: Item) => void }) {
   const { data, loading, error } = useApi<Page<Item>>('/items', { keyword: q, active: true, size: 30 })
   return (
     <div>
-      <Input type="search" placeholder="품목 이름 또는 SKU 검색" value={keyword} autoFocus
-        onChange={(e) => setKeyword(e.target.value)} className="mb-3" aria-label="품목 검색" />
+      <SearchBox value={keyword} onChange={setKeyword} autoFocus
+        onSubmit={(k) => exactlyOne<Item>('/items', { keyword: k, active: true }).then((r) => r && onPick(r)).catch(() => {})} />
       <PickList rows={data?.content} loading={loading} error={error} onPick={onPick}
         keyOf={(r) => r.id} empty="품목이 없습니다. 품목 화면에서 먼저 등록해 주세요."
         render={(r) => (
