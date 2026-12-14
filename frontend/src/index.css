@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* 업무용 화면: 큰 글씨, 강한 대비. 색 의미는 components/ui.tsx의 Badge·Button과 같다. */
+@theme {
+  --font-sans: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Malgun Gothic", system-ui, sans-serif;
+}
+
+html {
+  font-size: 17px;
+}
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+body {
+  @apply bg-slate-100 text-slate-900 antialiased;
+}
+
+/* 키보드 사용자를 위한 굵은 포커스 링 */
+:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* 숫자 입력의 화살표 제거(휴대폰에서 실수로 바뀌지 않게) */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

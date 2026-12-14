@@ -1,0 +1,316 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useSession } from '../../auth/Session'
+import { Sheet, useDebounced } from '../../components/Pickers'
+import { Badge, Button, Card, Choice, Empty, Field, Input, Loading, Notice, PageTitle, QtyInput, Select, Table } from '../../components/ui'
+import { api, errorMessage, useApi, usePaged } from '../../lib/api'
+import { fmtQty, parseQty, roleLabel } from '../../lib/format'
+import type { Item, Member, Role, StockPolicy, Supplier, Warehouse, WarehouseType } from '../../lib/types'
+
+const ActiveBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'ok' : 'muted'}>{active ? '사용 중' : '사용 안 함'}</Badge>
+
+/** 추가·수정 시트 공용: 저장 버튼, 오류 표시. save가 성공하면 닫는다. */
+function FormSheet({ title, onClose, save, children, valid = true }: {
+  title: string; onClose: () => void; save: () => Promise<unknown>; children: ReactNode; valid?: boolean
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(undefined)
+    try {
+      await save()
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <form onSubmit={submit}>
+        {error && <Notice kind="error">{error}</Notice>}
+        {children}
+        <Button type="submit" size="lg" className="w-full" disabled={busy || !valid}>{busy ? '저장 중…' : '저장'}</Button>
+      </form>
+    </Sheet>
+  )
+}
+
+function ActiveToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Field label="상태" hint="삭제 대신 '사용 안 함'으로 바꿉니다. 기록은 그대로 남습니다.">
+      <Choice value={value ? 'on' : 'off'} onChange={(v) => onChange(v === 'on')} options={[['on', '사용 중'], ['off', '사용 안 함']]} />
+    </Field>
+  )
+}
+
+/* ───────── 품목 ───────── */
+
+export function ItemsPage() {
+  const [keyword, setKeyword] = useState('')
+  const [showInactive, setShowInactive] = useState(false)
+  const q = useDebounced(keyword)
+  const { rows, loading, error, hasMore, more, reload } = usePaged<Item>('/items', { keyword: q, active: showInactive ? undefined : true })
+  const [adding, setAdding] = useState(false)
+  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '' })
+
+  return (
+    <>
+      <PageTitle actions={<Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '' }); setAdding(true) }}>+ 품목 추가</Button>}>품목</PageTitle>
+      <Card className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+        <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
+        <label className="flex min-h-12 items-center gap-2 font-bold">
+          <input type="checkbox" className="size-6" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+          사용 안 함 포함
+        </label>
+      </Card>
+      {error && <Notice kind="error">{error}</Notice>}
+      {loading && rows.length === 0 ? <Loading /> : rows.length === 0 ? <Empty>품목이 없습니다. 먼저 품목을 추가해 주세요.</Empty> : (
+        <>
+          <Table head={['SKU', '이름', '단위', '분류', '상태', '']}>
+            {rows.map((it) => (
+              <tr key={it.id}>
+                <td>{it.sku}</td>
+                <td className="font-bold">{it.name}</td>
+                <td>{it.unit}</td>
+                <td>{it.category ?? '-'}</td>
+                <td><ActiveBadge active={it.active} /></td>
+                <td><Link to={`/items/${it.id}`}><Button variant="neutral">수정 · 안전재고</Button></Link></td>
+              </tr>
+            ))}
+          </Table>
+          {hasMore && <Button variant="neutral" className="mt-4 w-full" onClick={more} disabled={loading}>더 보기</Button>}
+        </>
+      )}
+      {adding && (
+        <FormSheet title="품목 추가" onClose={() => setAdding(false)} valid={!!(f.sku.trim() && f.name.trim() && f.unit.trim())}
+          save={() => api.post('/items', { ...f, category: f.category.trim() || null }).then(reload)}>
+          <Field label="SKU (품목 코드)" hint="나중에 바꿀 수 없습니다"><Input required maxLength={50} value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
+          <Field label="이름"><Input required maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="단위" hint="예: kg, 개, 팩, 박스"><Input required maxLength={20} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
+          <Field label="분류 (선택)"><Input maxLength={50} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
+        </FormSheet>
+      )}
+    </>
+  )
+}
+
+/** 품목 수정 + 창고별 안전재고 정책. 정책을 저장하면 그 창고의 현재고·미달 목록에 품목이 나온다. */
+export function ItemDetailPage() {
+  const id = Number(useParams().id)
+  const { warehouses } = useSession()
+  const { data: item, error, setData } = useApi<Item>(`/items/${id}`)
+  const { data: policies, reload: reloadPolicies } = useApi<StockPolicy[]>(`/items/${id}/policies`)
+  const { data: suppliers } = useApi<Supplier[]>('/suppliers', { active: true })
+  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; active: boolean }>()
+  const [pol, setPol] = useState<{ warehouse: Warehouse; supplierId: string; safetyStock: string; reorderQty: string }>()
+
+  if (error) return <Notice kind="error">{error}</Notice>
+  if (!item) return <Loading />
+
+  const safety = pol && parseQty(pol.safetyStock, true)
+  const reorder = pol && parseQty(pol.reorderQty)
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageTitle actions={<ActiveBadge active={item.active} />}>{item.name} <span className="text-lg text-slate-700">{item.sku}</span></PageTitle>
+      <Card className="mb-4">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
+          <dt className="font-bold">단위</dt><dd>{item.unit}</dd>
+          <dt className="font-bold">분류</dt><dd>{item.category ?? '-'}</dd>
+        </dl>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', active: item.active })}>품목 수정</Button>
+          <Link to={`/stocks/${item.id}/ledger`}><Button variant="neutral">기록(원장) 보기</Button></Link>
+        </div>
+      </Card>
+
+      <h2 className="mb-2 text-xl font-extrabold">창고별 안전재고 · 자동 발주</h2>
+      <p className="mb-3 text-slate-800">가용 + 오는 중 수량이 안전재고보다 적으면 매일 03:00에 "발주 수량"만큼 발주서 초안이 만들어집니다.</p>
+      {suppliers?.length === 0 && <Notice kind="warn">공급처가 없습니다. 공급처를 먼저 등록해야 정책을 정할 수 있습니다.</Notice>}
+      <Table head={['창고', '공급처', '안전재고', '발주 수량', '']}>
+        {warehouses.map((w) => {
+          const p = policies?.find((x) => x.warehouseId === w.id)
+          return (
+            <tr key={w.id}>
+              <td className="font-bold">{w.name}</td>
+              <td>{p?.supplierName ?? <span className="text-slate-600">설정 안 함</span>}</td>
+              <td className="text-right tabular-nums font-bold">{p ? `${fmtQty(p.safetyStock)} ${item.unit}` : '-'}</td>
+              <td className="text-right tabular-nums font-bold">{p ? `${fmtQty(p.reorderQty)} ${item.unit}` : '-'}</td>
+              <td>
+                <Button variant="neutral" disabled={!suppliers?.length} onClick={() => setPol({
+                  warehouse: w, supplierId: String(p?.supplierId ?? suppliers?.[0]?.id ?? ''),
+                  safetyStock: p ? String(p.safetyStock) : '', reorderQty: p ? String(p.reorderQty) : '',
+                })}>{p ? '수정' : '설정'}</Button>
+              </td>
+            </tr>
+          )
+        })}
+      </Table>
+
+      {edit && (
+        <FormSheet title="품목 수정" onClose={() => setEdit(undefined)} valid={!!(edit.name.trim() && edit.unit.trim())}
+          save={() => api.patch<Item>(`/items/${id}`, { ...edit, category: edit.category.trim() }).then((r) => setData(r.data))}>
+          <Field label="이름"><Input maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+          <Field label="단위"><Input maxLength={20} value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></Field>
+          <Field label="분류"><Input maxLength={50} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} /></Field>
+          <ActiveToggle value={edit.active} onChange={(active) => setEdit({ ...edit, active })} />
+        </FormSheet>
+      )}
+      {pol && (
+        <FormSheet title={`${pol.warehouse.name} 안전재고`} onClose={() => setPol(undefined)} valid={safety != null && reorder != null && !!pol.supplierId}
+          save={() => api.put(`/items/${id}/policies/${pol.warehouse.id}`, {
+            supplierId: Number(pol.supplierId), safetyStock: safety, reorderQty: reorder,
+          }).then(reloadPolicies)}>
+          <Field label="공급처">
+            <Select value={pol.supplierId} onChange={(e) => setPol({ ...pol, supplierId: e.target.value })}>
+              {suppliers?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+          </Field>
+          <Field label={`안전재고 (${item.unit})`} hint="이보다 적으면 미달로 표시"><QtyInput value={pol.safetyStock} onChange={(e) => setPol({ ...pol, safetyStock: e.target.value })} /></Field>
+          <Field label={`발주 수량 (${item.unit})`} hint="자동 발주 때 주문할 양"><QtyInput value={pol.reorderQty} onChange={(e) => setPol({ ...pol, reorderQty: e.target.value })} /></Field>
+        </FormSheet>
+      )}
+    </div>
+  )
+}
+
+/* ───────── 공급처 ───────── */
+
+export function SuppliersPage() {
+  const { data, error, loading, reload } = useApi<Supplier[]>('/suppliers')
+  const [form, setForm] = useState<{ id?: number; name: string; leadTimeDays: string; contact: string; active: boolean }>()
+  const lead = form ? Number(form.leadTimeDays) : NaN
+  const leadOk = form != null && /^\d+$/.test(form.leadTimeDays) && lead <= 365
+
+  return (
+    <>
+      <PageTitle actions={<Button onClick={() => setForm({ name: '', leadTimeDays: '1', contact: '', active: true })}>+ 공급처 추가</Button>}>공급처</PageTitle>
+      {error && <Notice kind="error">{error}</Notice>}
+      {loading && !data ? <Loading /> : !data?.length ? <Empty>공급처가 없습니다.</Empty> : (
+        <Table head={['이름', '리드타임', '연락처', '상태', '']}>
+          {data.map((s) => (
+            <tr key={s.id}>
+              <td className="font-bold">{s.name}</td>
+              <td>{s.leadTimeDays}일</td>
+              <td>{s.contact ?? '-'}</td>
+              <td><ActiveBadge active={s.active} /></td>
+              <td><Button variant="neutral" onClick={() => setForm({ id: s.id, name: s.name, leadTimeDays: String(s.leadTimeDays), contact: s.contact ?? '', active: s.active })}>수정</Button></td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {form && (
+        <FormSheet title={form.id ? '공급처 수정' : '공급처 추가'} onClose={() => setForm(undefined)} valid={!!form.name.trim() && leadOk}
+          save={() => {
+            const body = { name: form.name, leadTimeDays: lead, contact: form.contact.trim() || null }
+            return (form.id ? api.patch(`/suppliers/${form.id}`, { ...body, contact: form.contact.trim(), active: form.active }) : api.post('/suppliers', body)).then(reload)
+          }}>
+          <Field label="이름"><Input required maxLength={50} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="리드타임 (일)" hint="주문 후 도착까지 걸리는 날. 도착 예정일 계산에 씁니다">
+            <Input inputMode="numeric" value={form.leadTimeDays} onChange={(e) => setForm({ ...form, leadTimeDays: e.target.value })} />
+          </Field>
+          <Field label="연락처 (선택)"><Input maxLength={100} value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></Field>
+          {form.id && <ActiveToggle value={form.active} onChange={(active) => setForm({ ...form, active })} />}
+        </FormSheet>
+      )}
+    </>
+  )
+}
+
+/* ───────── 창고 ───────── */
+
+const whType: Record<WarehouseType, string> = { STORE: '매장', WAREHOUSE: '보관 창고' }
+
+export function WarehousesPage() {
+  const { reloadWarehouses } = useSession()
+  const { data, error, loading, reload } = useApi<Warehouse[]>('/warehouses')
+  const [form, setForm] = useState<{ id?: number; name: string; type: WarehouseType; active: boolean }>()
+  const after = () => { reload(); reloadWarehouses() }
+
+  return (
+    <>
+      <PageTitle actions={<Button onClick={() => setForm({ name: '', type: 'STORE', active: true })}>+ 창고 추가</Button>}>창고 · 매장</PageTitle>
+      {error && <Notice kind="error">{error}</Notice>}
+      {loading && !data ? <Loading /> : !data?.length ? (
+        <Notice kind="warn">아직 창고가 없습니다. 물건을 두는 곳(매장, 창고)을 먼저 추가해 주세요.</Notice>
+      ) : (
+        <Table head={['이름', '종류', '상태', '']}>
+          {data.map((w) => (
+            <tr key={w.id}>
+              <td className="font-bold">{w.name}</td>
+              <td>{whType[w.type]}</td>
+              <td><ActiveBadge active={w.active} /></td>
+              <td><Button variant="neutral" onClick={() => setForm({ id: w.id, name: w.name, type: w.type, active: w.active })}>수정</Button></td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {form && (
+        <FormSheet title={form.id ? '창고 수정' : '창고 추가'} onClose={() => setForm(undefined)} valid={!!form.name.trim()}
+          save={() => (form.id ? api.patch(`/warehouses/${form.id}`, form) : api.post('/warehouses', { name: form.name, type: form.type })).then(after)}>
+          <Field label="이름"><Input required maxLength={50} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="종류">
+            <Choice value={form.type} onChange={(type) => setForm({ ...form, type })} options={[['STORE', '매장'], ['WAREHOUSE', '보관 창고']]} />
+          </Field>
+          {form.id && <ActiveToggle value={form.active} onChange={(active) => setForm({ ...form, active })} />}
+        </FormSheet>
+      )}
+    </>
+  )
+}
+
+/* ───────── 직원 (OWNER) ───────── */
+
+export function MembersPage() {
+  const { me } = useSession()
+  const { data, error, loading, reload } = useApi<Member[]>('/members')
+  const [adding, setAdding] = useState<{ name: string; email: string; password: string; role: Role }>()
+  const [edit, setEdit] = useState<Member>()
+
+  return (
+    <>
+      <PageTitle actions={<Button onClick={() => setAdding({ name: '', email: '', password: '', role: 'STAFF' })}>+ 직원 등록</Button>}>직원</PageTitle>
+      <p className="mb-3 text-slate-800">직원: 출고·폐기·반품·입고·이동 / 매니저: + 발주·수불부·기준정보 / 사장: + 직원 관리</p>
+      {error && <Notice kind="error">{error}</Notice>}
+      {loading && !data ? <Loading /> : (
+        <Table head={['이름', '이메일', '역할', '상태', '']}>
+          {data?.map((m) => (
+            <tr key={m.id}>
+              <td className="font-bold">{m.name}</td>
+              <td className="break-all">{m.email}</td>
+              <td>{roleLabel[m.role]}</td>
+              <td><ActiveBadge active={m.active} /></td>
+              <td>{m.id !== me?.id && m.role !== 'OWNER' && <Button variant="neutral" onClick={() => setEdit(m)}>수정</Button>}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {adding && (
+        <FormSheet title="직원 등록" onClose={() => setAdding(undefined)} valid={!!(adding.name.trim() && adding.email.trim() && adding.password.length >= 8)}
+          save={() => api.post('/members', adding).then(reload)}>
+          <Field label="이름"><Input required maxLength={30} value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></Field>
+          <Field label="이메일 (로그인 아이디)"><Input type="email" required value={adding.email} onChange={(e) => setAdding({ ...adding, email: e.target.value })} /></Field>
+          <Field label="처음 비밀번호" hint="8~64자. 직원이 로그인 후 내 정보에서 바꿀 수 있습니다">
+            <Input type="text" required minLength={8} maxLength={64} autoComplete="off" value={adding.password} onChange={(e) => setAdding({ ...adding, password: e.target.value })} />
+          </Field>
+          <Field label="역할">
+            <Choice value={adding.role} onChange={(role) => setAdding({ ...adding, role })} options={[['STAFF', '직원'], ['MANAGER', '매니저']]} />
+          </Field>
+        </FormSheet>
+      )}
+      {edit && (
+        <FormSheet title={`${edit.name} 수정`} onClose={() => setEdit(undefined)}
+          save={() => api.patch(`/members/${edit.id}`, { role: edit.role, active: edit.active }).then(reload)}>
+          <Field label="역할">
+            <Choice value={edit.role} onChange={(role) => setEdit({ ...edit, role })} options={[['STAFF', '직원'], ['MANAGER', '매니저']]} />
+          </Field>
+          <ActiveToggle value={edit.active} onChange={(active) => setEdit({ ...edit, active })} />
+          <p className="mb-4 text-slate-800">바꾸면 그 직원의 다음 요청부터 바로 적용됩니다.</p>
+        </FormSheet>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,70 @@
+import type { LedgerReason, LedgerType, PoStatus, Role, TransferStatus } from './types'
+
+export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
+
+const qtyFmt = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 })
+export const fmtQty = (v: number | null | undefined) => (v == null ? '-' : qtyFmt.format(v))
+export const fmtSigned = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + qtyFmt.format(Math.abs(v))
+
+const dt = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+export const fmtDateTime = (iso: string | null | undefined) => (iso ? dt.format(new Date(iso)) : '-')
+/** LocalDate(yyyy-MM-dd)는 그대로 짧게. */
+export const fmtDate = (d: string | null | undefined) => (d ? d.slice(5).replace('-', '/') : '-')
+
+export const roleLabel: Record<Role, string> = { OWNER: '사장', MANAGER: '매니저', STAFF: '직원' }
+
+export const poStatus: Record<PoStatus, [string, Tone]> = {
+  DRAFT: ['작성 중', 'warn'],
+  ORDERED: ['주문함', 'info'],
+  PARTIALLY_RECEIVED: ['일부 입고', 'info'],
+  RECEIVED: ['입고 완료', 'ok'],
+  CLOSED: ['마감', 'muted'],
+  CANCELED: ['취소', 'muted'],
+}
+
+export const transferStatus: Record<TransferStatus, [string, Tone]> = {
+  REQUESTED: ['요청됨', 'warn'],
+  SHIPPED: ['이동 중', 'info'],
+  RECEIVED: ['도착', 'ok'],
+  CANCELED: ['취소', 'muted'],
+}
+
+export const ledgerTypeLabel: Record<LedgerType, string> = {
+  RECEIPT: '입고',
+  ISSUE: '출고',
+  RETURN_IN: '고객 반품',
+  RETURN_OUT: '공급처 반품',
+  DISPOSAL: '폐기',
+  TRANSFER_OUT: '이동 출발',
+  TRANSFER_IN: '이동 도착',
+  ADJUSTMENT: '조정',
+}
+
+export const reasonLabel: Record<LedgerReason, string> = {
+  OPENING: '초기 재고',
+  SALE: '판매',
+  USAGE: '매장 사용',
+  EXPIRED: '유통기한',
+  DAMAGED: '파손',
+  OTHER: '기타',
+  CORRECTION: '정정',
+  TRANSIT_LOSS: '이동 손실',
+}
+
+/** 오늘(KST) 기준 지난달 yyyy-MM. */
+export function lastMonth(): string {
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Seoul' }))
+  now.setDate(1)
+  now.setMonth(now.getMonth() - 1)
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** 수량 입력값 검사: 0보다 크고 소수 3자리까지. 통과하면 숫자, 아니면 null. allowZero면 0 허용. */
+export function parseQty(s: string, allowZero = false): number | null {
+  const t = s.replace(/[,\s]/g, '')
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return null
+  const n = Number(t)
+  return n > 0 || (allowZero && n === 0) ? n : null
+}
