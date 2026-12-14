@@ -9,6 +9,7 @@ export const MENU: { to: string; label: string; access: Access; group?: string }
   { to: '/stocks', label: '현재고', access: 'all' },
   { to: '/receiving', label: '입고 받기', access: 'all' },
   { to: '/transfers', label: '재고 이동', access: 'all' },
+  { to: '/counts', label: '재고 실사', access: 'all' },
   { to: '/activity', label: '처리 내역', access: 'manager' },
   { to: '/purchase-orders', label: '발주', access: 'manager' },
   { to: '/reports/monthly', label: '수불부', access: 'manager' },

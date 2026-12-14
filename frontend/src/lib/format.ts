@@ -1,4 +1,4 @@
-import type { LedgerReason, LedgerType, PoStatus, Role, TransferStatus } from './types'
+import type { LedgerReason, LedgerType, CountStatus, PoStatus, Role, TransferStatus } from './types'
 
 export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -56,6 +56,7 @@ export const reasonLabel: Record<LedgerReason, string> = {
   OTHER: '기타',
   CORRECTION: '정정',
   TRANSIT_LOSS: '이동 손실',
+  COUNT: '실사',
 }
 
 /** 오늘(KST) 기준 지난달 yyyy-MM. */
@@ -79,4 +80,10 @@ export function itemsLabel(names: string[], max = 2) {
   if (names.length === 0) return ''
   const head = names.slice(0, max).join(', ')
   return names.length > max ? `${head} 외 ${names.length - max}` : head
+}
+
+export const countStatus: Record<CountStatus, [string, Tone]> = {
+  OPEN: ['세는 중', 'warn'],
+  COMPLETED: ['확정', 'ok'],
+  CANCELED: ['취소', 'muted'],
 }

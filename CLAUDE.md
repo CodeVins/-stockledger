@@ -55,13 +55,14 @@
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
 - [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
-- [ ] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 설계 승인·계획 2026-12-14, 구현 전, 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [ ] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 설계 승인·계획 2026-12-14, 구현 중(실사 API·화면 완료), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
 - 3-2: 요청이 출발 창고 가용을 줄여, 이동 대기 중 출발 창고가 자동 발주 대상이 될 수 있음(설계상 가용 기준)
 - 4-1: 성능 비교 데이터는 처리자 1명이라 `idx_ledger_store_member_time`이 유리하게 측정됨 → 직원 다수 데이터로 재측정 여지
 - 4-1: CSV 오류 본문이 JSON인 문제는 화면에서 blob을 읽어 메시지로 띄우는 것으로 해결(API는 그대로)
+- 6: 실사 확정 원장(reason COUNT)은 정정 버튼을 숨김(서버도 ref_type으로 409)
 - 5: 원장 처리자 필터는 직원 목록 API가 OWNER 전용이라 MANAGER에게 숨김
 - 5: 비밀번호를 바꿔도 이미 발급된 토큰은 7일간 유효 → 필요하면 `member.token_version` 클레임
 

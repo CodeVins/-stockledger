@@ -5,9 +5,10 @@ export type WarehouseType = 'STORE' | 'WAREHOUSE'
 export type LedgerType =
   | 'RECEIPT' | 'ISSUE' | 'RETURN_IN' | 'RETURN_OUT' | 'DISPOSAL' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'ADJUSTMENT'
 export type LedgerReason =
-  | 'OPENING' | 'SALE' | 'USAGE' | 'EXPIRED' | 'DAMAGED' | 'OTHER' | 'CORRECTION' | 'TRANSIT_LOSS'
+  | 'OPENING' | 'SALE' | 'USAGE' | 'EXPIRED' | 'DAMAGED' | 'OTHER' | 'CORRECTION' | 'TRANSIT_LOSS' | 'COUNT'
 export type PoStatus = 'DRAFT' | 'ORDERED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELED'
 export type TransferStatus = 'REQUESTED' | 'SHIPPED' | 'RECEIVED' | 'CANCELED'
+export type CountStatus = 'OPEN' | 'COMPLETED' | 'CANCELED'
 
 export interface Page<T> { content: T[]; page: number; size: number; totalElements: number; totalPages: number }
 
@@ -69,4 +70,17 @@ export interface MonthlyStockRow {
   itemId: number; sku: string; itemName: string; unit: string; warehouseId: number; warehouseName: string
   opening: number; receipt: number; returnIn: number; transferIn: number; issue: number; returnOut: number
   disposal: number; transferOut: number; adjustment: number; closing: number; inTransit: number
+}
+export interface StockCountSummary {
+  id: number; status: CountStatus; warehouseId: number; warehouseName: string; createdAt: string
+  lineCount: number; diffCount: number
+}
+export interface StockCountLine {
+  itemId: number; sku: string; itemName: string; unit: string; countedQty: number; bookQty: number; diff: number
+  countedByName: string | null; countedAt: string
+}
+export interface StockCountDetail {
+  id: number; status: CountStatus; warehouseId: number; warehouseName: string; memo: string | null
+  createdAt: string; createdByName: string | null; completedAt: string | null; completedByName: string | null
+  version: number; lines: StockCountLine[]
 }

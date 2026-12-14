@@ -15,6 +15,7 @@ import PurchaseOrderFormPage from './pages/purchase/PurchaseOrderFormPage'
 import PurchaseOrdersPage from './pages/purchase/PurchaseOrdersPage'
 import { ReceiptPage, ReceivingListPage } from './pages/purchase/ReceivingPages'
 import ReportPage from './pages/ReportPage'
+import { CountDetailPage, CountListPage } from './pages/count/CountPages'
 import { TransferDetailPage, TransferFormPage, TransfersPage } from './pages/transfer/TransferPages'
 
 function RequireLogin({ children }: { children: ReactNode }) {
@@ -54,6 +55,8 @@ export default function App() {
             <Route path="/transfers" element={<TransfersPage />} />
             <Route path="/transfers/new" element={<TransferFormPage />} />
             <Route path="/transfers/:id" element={<TransferDetailPage />} />
+            <Route path="/counts" element={<CountListPage />} />
+            <Route path="/counts/:id" element={<CountDetailPage />} />
             <Route path="/reports/monthly" element={<Manager><ReportPage /></Manager>} />
             <Route path="/items" element={<Manager><ItemsPage /></Manager>} />
             <Route path="/items/:id" element={<Manager><ItemDetailPage /></Manager>} />

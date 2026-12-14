@@ -7,10 +7,10 @@ import { errorMessage, useApi, useKeyedPost, usePaged } from '../../lib/api'
 import { fmtDateTime, ledgerTypeLabel, reasonLabel } from '../../lib/format'
 import type { Item, LedgerRow, Member } from '../../lib/types'
 
-/** 발주·이동 문서에서 생긴 기록은 서버가 정정을 막는다(문서에서 처리). */
+/** 발주·이동·실사 문서에서 생긴 기록은 서버가 정정을 막는다(문서에서 처리). */
 const DOCUMENT_TYPES = new Set(['RECEIPT', 'RETURN_OUT', 'TRANSFER_OUT', 'TRANSFER_IN'])
 const canReverse = (r: LedgerRow) =>
-  !r.reversed && r.reversalOf == null && !DOCUMENT_TYPES.has(r.type) && r.reason !== 'TRANSIT_LOSS'
+  !r.reversed && r.reversalOf == null && !DOCUMENT_TYPES.has(r.type) && r.reason !== 'TRANSIT_LOSS' && r.reason !== 'COUNT'
 
 function TypeCell({ r }: { r: LedgerRow }) {
   return (
