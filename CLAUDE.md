@@ -55,7 +55,7 @@
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
 - [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
-- [ ] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 설계 승인·계획 2026-12-14, 구현 중(실사·바코드 완료), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [ ] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 설계 승인·계획 2026-12-14, 구현 중(실사·바코드·CSV API 완료), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -157,6 +157,14 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/stock-counts/{id}/cancel` | OWNER·MANAGER | OPEN만 |
 
 실사 잠금: 줄 입력은 실사 행 `FOR SHARE`(여러 명이 동시에 세도 됨), 확정·취소는 `FOR UPDATE` 후 줄을 읽는다 → 확정 중 들어온 입력은 기다렸다가 409.
+
+**API 요약 (6단계 품목 CSV 일괄 등록)** — OWNER·MANAGER, multipart `file` + `warehouseId`(초기재고 칸이 하나라도 있으면 필수, 없으면 400)
+| 경로 | 비고 |
+| --- | --- |
+| `POST /api/items/import/preview` | 저장 없음. `{newCount,existsCount,errorCount,rows:[{line,sku,…,opening,status NEW·EXISTS·ERROR,errors[]}]}` |
+| `POST /api/items/import` | Idempotency-Key 필수(지문 = 파일 SHA-256 + warehouseId), 201. 다시 검증해 ERROR가 있으면 400 `{code:IMPORT_INVALID,message,preview}`로 아무것도 안 만듦. NEW만 품목 생성 + 초기재고 > 0이면 ADJUSTMENT/OPENING 원장(메모 "CSV 일괄 등록"). 그사이 생긴 SKU는 EXISTS로 건너뜀 |
+
+파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 

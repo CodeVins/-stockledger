@@ -1,6 +1,8 @@
 package com.stockledger.global.exception;
 
 import com.stockledger.domain.count.StockCount;
+import com.stockledger.domain.item.importer.ImportInvalidException;
+import java.util.Map;
 import com.stockledger.domain.transfer.Transfer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +26,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
-        return respond(e.getErrorCode(), e.getErrorCode().getMessage());
+        return respond(e.getErrorCode(), e.getMessage());
+    }
+
+    /** CSV 등록 검증 실패: 화면이 줄별 사유를 다시 그릴 수 있게 미리보기를 함께 싣는다. */
+    @ExceptionHandler(ImportInvalidException.class)
+    public ResponseEntity<Map<String, Object>> handleImportInvalid(ImportInvalidException e) {
+        ErrorCode code = e.getErrorCode();
+        return ResponseEntity.status(code.getStatus())
+                .body(Map.of("code", code.name(), "message", code.getMessage(), "preview", e.getPreview()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
