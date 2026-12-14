@@ -11,6 +11,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,14 +19,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/stocks")
+@RequestMapping("/api")
 @RequiredArgsConstructor
 public class StockQueryController {
 
     private final StockQueryService queryService;
 
     /** 현재고 목록. 정렬은 SKU, 창고명 고정. */
-    @GetMapping
+    @GetMapping("/stocks")
     public PageResponse<StockRow> stocks(@AuthenticationPrincipal LoginMember me,
                                          @ParameterObject StockSearchCondition cond,
                                          @ParameterObject Pageable pageable) {
@@ -33,11 +34,21 @@ public class StockQueryController {
     }
 
     /** 품목 원장 이력. 최신순 고정, 기본 50건. */
-    @GetMapping("/{itemId}/ledger")
+    @GetMapping("/stocks/{itemId}/ledger")
     public PageResponse<LedgerRow> ledger(@AuthenticationPrincipal LoginMember me, @PathVariable Long itemId,
                                           @ParameterObject LedgerSearchCondition cond,
                                           @ParameterObject @PageableDefault(size = 50) Pageable pageable) {
         return queryService.ledger(me.storeId(), itemId, cond,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    }
+
+    /** 매장 전체 최근 처리 내역. 처리자 조회는 사장 기능이라 OWNER·MANAGER. 최신순, 기본 50건. */
+    @GetMapping("/ledger")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public PageResponse<LedgerRow> storeLedger(@AuthenticationPrincipal LoginMember me,
+                                               @ParameterObject LedgerSearchCondition cond,
+                                               @ParameterObject @PageableDefault(size = 50) Pageable pageable) {
+        return queryService.storeLedger(me.storeId(), cond,
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
     }
 }

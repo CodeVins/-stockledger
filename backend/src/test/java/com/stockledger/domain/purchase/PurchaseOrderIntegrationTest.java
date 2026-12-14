@@ -213,6 +213,9 @@ class PurchaseOrderIntegrationTest {
         assertThat(top.get("supplierName").asText()).isEqualTo("우유상사");
         assertThat(top.get("warehouseName").asText()).isEqualTo("본점 창고");
         assertThat(top.get("lineCount").asInt()).isEqualTo(1);
+        assertThat(top.get("itemNames")).extracting(JsonNode::asText).containsExactly("우유");
+        assertThat(all.get("content").get(2).get("itemNames")).extracting(JsonNode::asText)
+                .containsExactly("원두", "우유"); // 줄 순서
 
         JsonNode ordered = getJson(mvc, owner.token(), "/api/purchase-orders?status=ORDERED", 200);
         assertThat(ordered.get("content")).extracting(n -> n.get("id").asLong()).containsExactly(second);

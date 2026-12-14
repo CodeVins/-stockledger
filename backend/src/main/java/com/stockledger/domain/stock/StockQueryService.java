@@ -26,6 +26,11 @@ public class StockQueryService {
 
     public PageResponse<LedgerRow> ledger(Long storeId, Long itemId, LedgerSearchCondition cond, Pageable pageable) {
         itemService.get(storeId, itemId);
-        return PageResponse.from(ledgerRepository.searchByItem(storeId, itemId, cond, pageable));
+        return PageResponse.from(ledgerRepository.search(storeId, itemId, cond, pageable));
+    }
+
+    /** 매장 전체 원장(최근 처리 내역). */
+    public PageResponse<LedgerRow> storeLedger(Long storeId, LedgerSearchCondition cond, Pageable pageable) {
+        return PageResponse.from(ledgerRepository.search(storeId, null, cond, pageable));
     }
 }

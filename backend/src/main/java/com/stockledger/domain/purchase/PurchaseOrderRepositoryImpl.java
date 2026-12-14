@@ -1,5 +1,6 @@
 package com.stockledger.domain.purchase;
 
+import static com.stockledger.domain.item.QItem.item;
 import static com.stockledger.domain.purchase.QPurchaseOrder.purchaseOrder;
 import static com.stockledger.domain.purchase.QPurchaseOrderLine.purchaseOrderLine;
 import static com.stockledger.domain.supplier.QSupplier.supplier;
@@ -12,6 +13,8 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.stockledger.domain.purchase.dto.PurchaseOrderSearchCondition;
 import com.stockledger.domain.purchase.dto.PurchaseOrderSummary;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -48,8 +51,26 @@ public class PurchaseOrderRepositoryImpl implements PurchaseOrderRepositoryCusto
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
+        content = withItemNames(content);
 
         return PageableExecutionUtils.getPage(content, pageable,
                 () -> queryFactory.select(purchaseOrder.count()).from(purchaseOrder).where(where).fetchOne());
+    }
+
+    /** 이 페이지 발주서들의 줄 품목 이름을 쿼리 한 번으로 읽어 붙인다(줄 순서). */
+    private List<PurchaseOrderSummary> withItemNames(List<PurchaseOrderSummary> rows) {
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        Map<Long, List<String>> names = queryFactory
+                .select(purchaseOrderLine.purchaseOrder.id, item.name)
+                .from(purchaseOrderLine)
+                .join(item).on(item.id.eq(purchaseOrderLine.itemId))
+                .where(purchaseOrderLine.purchaseOrder.id.in(rows.stream().map(PurchaseOrderSummary::id).toList()))
+                .orderBy(purchaseOrderLine.id.asc())
+                .fetch().stream()
+                .collect(Collectors.groupingBy(t -> t.get(purchaseOrderLine.purchaseOrder.id),
+                        Collectors.mapping(t -> t.get(item.name), Collectors.toList())));
+        return rows.stream().map(r -> r.withItemNames(names.getOrDefault(r.id(), List.of()))).toList();
     }
 }
