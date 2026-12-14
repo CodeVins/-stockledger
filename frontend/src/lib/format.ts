@@ -96,3 +96,13 @@ export function suggestionText(s: ReorderSuggestion, unit: string): string {
   const head = s.suggestedQty === 0 ? '주문 안 해도 됨' : `권장 ${fmtQty(s.suggestedQty)}${unit}`
   return `${head} (하루 ${fmtQty(s.dailyUsage)} × ${s.leadTimeDays + 7}일 + 안전 ${fmtQty(s.safetyStock)} − 보유 ${fmtQty(have)}${onOrder})`
 }
+
+export type CountInputAction = { kind: 'skip' } | { kind: 'delete' } | { kind: 'invalid' } | { kind: 'save'; qty: number }
+
+/** 실사 센 수량 칸을 벗어날 때 할 일. 저장된 줄을 비우면 삭제(잘못 센 품목 빼기). */
+export function countInputAction(value: string, saved: number | undefined): CountInputAction {
+  if (value.trim() === '') return saved == null ? { kind: 'skip' } : { kind: 'delete' }
+  const qty = parseQty(value, true)
+  if (qty == null) return { kind: 'invalid' }
+  return qty === saved ? { kind: 'skip' } : { kind: 'save', qty }
+}

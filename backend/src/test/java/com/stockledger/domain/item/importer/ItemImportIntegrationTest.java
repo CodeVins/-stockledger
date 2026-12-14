@@ -132,6 +132,14 @@ class ItemImportIntegrationTest {
     }
 
     @Test
+    void 이미_있는_SKU의_초기재고는_창고를_요구하지_않고_무시된다() throws Exception {
+        String csv = "SKU,이름,단위,초기재고\nOLD,기존 품목,kg,9\nN1,새것,개,\n";
+        JsonNode p = send("/api/items/import/preview", owner.token(), csv, null, null, 200);
+        assertThat(p.get("rows").get(0).get("status").asText()).isEqualTo("EXISTS");
+        send("/api/items/import", owner.token(), csv, null, newKey(), 201);
+    }
+
+    @Test
     void 직원은_403() throws Exception {
         String staff = createMember(mvc, owner.token(), "STAFF");
         send("/api/items/import/preview", staff, "SKU,이름,단위\nA,가,개\n", null, null, 403);

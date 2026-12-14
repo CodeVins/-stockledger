@@ -4,7 +4,7 @@ import { useSession } from '../../auth/Session'
 import { useDebounced, ConfirmSheet, ItemPicker, SearchBox, Sheet } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput, Table, cx } from '../../components/ui'
 import { api, errorMessage, useApi, useKeyedPost, usePaged } from '../../lib/api'
-import { countStatus, fmtDateTime, fmtQty, parseQty } from '../../lib/format'
+import { countInputAction, countStatus, fmtDateTime, fmtQty } from '../../lib/format'
 import type { Item, Page, StockCountDetail, StockCountLine, StockCountSummary, StockRow } from '../../lib/types'
 
 function StatusBadge({ s }: { s: StockCountDetail['status'] }) {
@@ -216,17 +216,17 @@ function CountRow({ countId, itemId, name, sku, unit, onHand, line, onSaved }: {
   useEffect(() => setValue(line ? String(line.countedQty) : ''), [line?.countedQty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
-    if (value.trim() === '') return
-    const qty = parseQty(value, true)
-    if (qty == null) {
+    const act = countInputAction(value, line?.countedQty)
+    if (act.kind === 'skip') return
+    if (act.kind === 'invalid') {
       setState('error')
-      setErr('0 이상 숫자(소수 셋째 자리까지)로 입력해 주세요.')
+      setErr('0 이상 숫자(소수 셋째 자리까지)로 입력해 주세요. 비우면 이 품목을 실사에서 뺍니다.')
       return
     }
-    if (line && qty === line.countedQty) return
     setState('saving')
+    const url = `/stock-counts/${countId}/lines/${itemId}`
     try {
-      onSaved(await api.put<StockCountDetail>(`/stock-counts/${countId}/lines/${itemId}`, { countedQty: qty }).then((r) => r.data))
+      onSaved(await (act.kind === 'delete' ? api.delete<StockCountDetail>(url) : api.put<StockCountDetail>(url, { countedQty: act.qty })).then((r) => r.data))
       setState('idle')
       setErr(undefined)
     } catch (e) {

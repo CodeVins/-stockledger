@@ -87,7 +87,7 @@ export default function ImportPage() {
     )
   }
 
-  const hasOpening = preview?.rows.some((r) => r.opening != null)
+  const hasOpening = preview?.rows.some((r) => r.status === 'NEW' && r.opening != null)
   return (
     <>
       <PageTitle actions={<Button variant="neutral" onClick={downloadTemplate}>양식 내려받기</Button>}>CSV로 품목 등록</PageTitle>
@@ -130,7 +130,7 @@ export default function ImportPage() {
                 <td>{r.unit || '-'}</td>
                 <td>{r.category ?? '-'}</td>
                 <td>{r.barcode ?? '-'}</td>
-                <td className="text-right tabular-nums">{r.opening == null ? '-' : fmtQty(r.opening)}</td>
+                <td className="text-right tabular-nums">{r.opening == null ? '-' : r.status === 'EXISTS' ? <span className="text-slate-600">{fmtQty(r.opening)} (무시)</span> : fmtQty(r.opening)}</td>
                 <td className="font-bold text-red-800">{r.errors.join(' ')}</td>
               </tr>
             ))}

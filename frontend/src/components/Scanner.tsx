@@ -40,7 +40,7 @@ function Camera({ onCode }: { onCode: (code: string) => void }) {
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
       .then((s) => {
         stream = s
-        if (!alive || !video.current) return
+        if (!alive || !video.current) { s.getTracks().forEach((t) => t.stop()); return } // 권한을 기다리는 사이 닫힘
         const v = video.current
         v.srcObject = s
         void v.play()

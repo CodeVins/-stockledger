@@ -56,7 +56,7 @@
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
 - [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
-- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 352개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -153,7 +153,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | --- | --- | --- |
 | `POST /api/stock-counts` `{warehouseId,memo}` | 전체 | 201. 진행 중이면 409 `COUNT_ALREADY_OPEN` |
 | `GET /api/stock-counts?warehouseId=&status=` · `GET /api/stock-counts/{id}` | 전체 | 최신순 20건, 줄 수·차이 줄 수 / 줄: 센 수량·book·차이·처리자 |
-| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty}` · `DELETE` 같은 경로 | 전체 | 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
+| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty}` · `DELETE` 같은 경로 | 전체 | 화면은 칸을 비우면 DELETE. 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
 | `POST /api/stock-counts/{id}/complete` | OWNER·MANAGER | Idempotency-Key 필수. 차이(센 − book) ≠ 0인 줄만 on_hand ± 차이 + 원장 ADJUSTMENT/COUNT, ref_type=STOCK_COUNT(정정 불가). 가용 부족 시 전부 롤백 409 |
 | `POST /api/stock-counts/{id}/cancel` | OWNER·MANAGER | OPEN만 |
 
@@ -163,7 +163,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | 경로 | 비고 |
 | --- | --- |
 | `POST /api/items/import/preview` | 저장 없음. `{newCount,existsCount,errorCount,rows:[{line,sku,…,opening,status NEW·EXISTS·ERROR,errors[]}]}` |
-| `POST /api/items/import` | Idempotency-Key 필수(지문 = 파일 SHA-256 + warehouseId), 201. 다시 검증해 ERROR가 있으면 400 `{code:IMPORT_INVALID,message,preview}`로 아무것도 안 만듦. NEW만 품목 생성 + 초기재고 > 0이면 ADJUSTMENT/OPENING 원장(메모 "CSV 일괄 등록"). 그사이 생긴 SKU는 EXISTS로 건너뜀 |
+| `POST /api/items/import` | Idempotency-Key 필수(이미 있는 SKU 줄의 초기재고는 무시, 창고도 요구하지 않음)(지문 = 파일 SHA-256 + warehouseId), 201. 다시 검증해 ERROR가 있으면 400 `{code:IMPORT_INVALID,message,preview}`로 아무것도 안 만듦. NEW만 품목 생성 + 초기재고 > 0이면 ADJUSTMENT/OPENING 원장(메모 "CSV 일괄 등록"). 그사이 생긴 SKU는 EXISTS로 건너뜀 |
 
 파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 

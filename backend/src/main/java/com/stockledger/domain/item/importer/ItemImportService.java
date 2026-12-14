@@ -81,7 +81,13 @@ public class ItemImportService {
         if (rows.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "등록할 줄이 없습니다.");
         }
-        boolean hasOpening = rows.stream().anyMatch(r -> !r.cells().getOrDefault("opening", "").isEmpty());
+        List<String> skus = rows.stream().map(r -> r.cells().get("sku")).filter(s -> !s.isEmpty()).toList();
+        List<String> barcodes = rows.stream().map(r -> r.cells().getOrDefault("barcode", ""))
+                .filter(s -> !s.isEmpty()).toList();
+        Set<String> existingSkus = skus.isEmpty() ? Set.of() : itemRepository.findSkus(storeId, skus);
+        // 이미 있는 SKU 줄의 초기재고는 무시되므로 창고를 요구하지 않는다
+        boolean hasOpening = rows.stream().anyMatch(r -> !r.cells().getOrDefault("opening", "").isEmpty()
+                && !existingSkus.contains(r.cells().get("sku")));
         if (hasOpening) {
             if (warehouseId == null) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "초기재고를 넣으려면 창고를 골라 주세요.");
@@ -91,10 +97,6 @@ public class ItemImportService {
                 throw new BusinessException(ErrorCode.INACTIVE_TARGET);
             }
         }
-        List<String> skus = rows.stream().map(r -> r.cells().get("sku")).filter(s -> !s.isEmpty()).toList();
-        List<String> barcodes = rows.stream().map(r -> r.cells().getOrDefault("barcode", ""))
-                .filter(s -> !s.isEmpty()).toList();
-        Set<String> existingSkus = skus.isEmpty() ? Set.of() : itemRepository.findSkus(storeId, skus);
         Set<String> existingBarcodes = barcodes.isEmpty() ? Set.of() : itemRepository.findBarcodes(storeId, barcodes);
         Map<String, Integer> skuLine = new HashMap<>();
         Map<String, Integer> barcodeLine = new HashMap<>();
