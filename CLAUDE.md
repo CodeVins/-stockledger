@@ -53,10 +53,10 @@
 - [x] 3-1단계 발주 — 구현 완료 2026-12-08, 테스트 220개, 로컬 시연 확인, main 병합(최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-06-purchasing-design.md), [계획](docs/superpowers/plans/2026-12-06-purchasing.md))
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [x] 4-1단계 월별 수불부 — 구현 완료 2026-12-08, 테스트 314개(벤치마크 1개는 `BENCH=1`일 때만), 로컬 시연 확인(브랜치 feature/monthly-report, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
-- [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
-- [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
+- [ ] 4-2단계 배포 — **다음 작업**. 5·6단계가 main에 병합·푸시됨(2026-12-14, 병합 커밋 746afd2) → 화면까지 다 만든 뒤 배포한다는 조건 충족. 범위: Docker 이미지(백엔드 + 프론트 정적 빌드), GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx(HTTPS — 카메라 스캔에 필요), README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
+- [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), main 병합 ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
-- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), main 병합(최종 리뷰: 별도 검토자, 지적 3개 수정) ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -67,6 +67,13 @@
 - 6: 카메라 스캔(`BarcodeDetector`)은 안드로이드 크롬 + HTTPS에서만 동작 → 배포 후 실기기 확인 필요. 윈도우 크롬·아이폰은 스캔 버튼이 숨고, 스캐너·직접 입력 + Enter로 고른다
 - 5: 원장 처리자 필터는 직원 목록 API가 OWNER 전용이라 MANAGER에게 숨김
 - 5: 비밀번호를 바꿔도 이미 발급된 토큰은 7일간 유효 → 필요하면 `member.token_version` 클레임
+- 6: 같은 실사 품목을 두 명이 동시에 처음 입력하면 한 명은 일반 409 `CONFLICT`(유니크 위반) → `COUNT_CONFLICT`로 바꿀 여지
+- 6: 실사 "안 센 품목만"은 받은 페이지 안에서만 걸러서, 다음 페이지가 남아도 "모두 셌습니다"가 뜰 수 있음
+- 6: CSV 미리보기 중 파일·창고를 바꾸면 늦게 온 응답이 이김(요청 번호로 막을 여지)
+- 6: 기간 밖 출고를 기간 안에 정정하면 사용량이 음수 → "기록 부족" 표시(0으로 자르기)
+- 6: 바코드·SKU 동시 중복 등록은 DB 유니크로 일반 409(기존 SKU와 같은 방식)
+- 6: 권장 문장의 "+7일"(`COVER_DAYS`)이 `format.ts`에 고정, 품목 목록 검색칸 문구가 아직 "이름 또는 SKU"
+- 정리: `backend/bin/`(IDE 컴파일 결과물)이 git에 올라가 있음 → `.gitignore`에 `bin/` 추가 + `git rm -r --cached backend/bin`
 
 ## 구조 · 실행
 
