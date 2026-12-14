@@ -1,0 +1,108 @@
+import type { LedgerReason, LedgerType, CountStatus, PoStatus, ReorderSuggestion, Role, TransferStatus } from './types'
+
+export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
+
+const qtyFmt = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 })
+export const fmtQty = (v: number | null | undefined) => (v == null ? '-' : qtyFmt.format(v))
+export const fmtSigned = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + qtyFmt.format(Math.abs(v))
+
+const dt = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+/** "12/14 18:19" (KST) */
+export function fmtDateTime(iso: string | null | undefined) {
+  if (!iso) return '-'
+  const p = Object.fromEntries(dt.formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`
+}
+/** LocalDate(yyyy-MM-dd)는 그대로 짧게. */
+export const fmtDate = (d: string | null | undefined) => (d ? d.slice(5).replace('-', '/') : '-')
+
+export const roleLabel: Record<Role, string> = { OWNER: '사장', MANAGER: '매니저', STAFF: '직원' }
+
+export const poStatus: Record<PoStatus, [string, Tone]> = {
+  DRAFT: ['작성 중', 'warn'],
+  ORDERED: ['주문함', 'info'],
+  PARTIALLY_RECEIVED: ['일부 입고', 'info'],
+  RECEIVED: ['입고 완료', 'ok'],
+  CLOSED: ['마감', 'muted'],
+  CANCELED: ['취소', 'muted'],
+}
+
+export const transferStatus: Record<TransferStatus, [string, Tone]> = {
+  REQUESTED: ['요청됨', 'warn'],
+  SHIPPED: ['이동 중', 'info'],
+  RECEIVED: ['도착', 'ok'],
+  CANCELED: ['취소', 'muted'],
+}
+
+export const ledgerTypeLabel: Record<LedgerType, string> = {
+  RECEIPT: '입고',
+  ISSUE: '출고',
+  RETURN_IN: '고객 반품',
+  RETURN_OUT: '공급처 반품',
+  DISPOSAL: '폐기',
+  TRANSFER_OUT: '이동 출발',
+  TRANSFER_IN: '이동 도착',
+  ADJUSTMENT: '조정',
+}
+
+export const reasonLabel: Record<LedgerReason, string> = {
+  OPENING: '초기 재고',
+  SALE: '판매',
+  USAGE: '매장 사용',
+  EXPIRED: '유통기한',
+  DAMAGED: '파손',
+  OTHER: '기타',
+  CORRECTION: '정정',
+  TRANSIT_LOSS: '이동 손실',
+  COUNT: '실사',
+}
+
+/** 오늘(KST) 기준 지난달 yyyy-MM. */
+export function lastMonth(): string {
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Seoul' }))
+  now.setDate(1)
+  now.setMonth(now.getMonth() - 1)
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** 수량 입력값 검사: 0보다 크고 소수 3자리까지. 통과하면 숫자, 아니면 null. allowZero면 0 허용. */
+export function parseQty(s: string, allowZero = false): number | null {
+  const t = s.replace(/[,\s]/g, '')
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return null
+  const n = Number(t)
+  return n > 0 || (allowZero && n === 0) ? n : null
+}
+
+/** "원두 B, 컵 12oz 외 1" — 발주서를 품목으로 알아보게. */
+export function itemsLabel(names: string[], max = 2) {
+  if (names.length === 0) return ''
+  const head = names.slice(0, max).join(', ')
+  return names.length > max ? `${head} 외 ${names.length - max}` : head
+}
+
+export const countStatus: Record<CountStatus, [string, Tone]> = {
+  OPEN: ['세는 중', 'warn'],
+  COMPLETED: ['확정', 'ok'],
+  CANCELED: ['취소', 'muted'],
+}
+
+/** 권장 발주 수량과 근거 한 줄. 보유 = 가용 + 오는 중(이동), 진행 중 발주는 따로 적는다. */
+export function suggestionText(s: ReorderSuggestion, unit: string): string {
+  if (s.suggestedQty == null) return '사용 기록 부족 (최근 28일 출고 없음)'
+  const have = s.available + s.inTransit
+  const onOrder = s.onOrder > 0 ? ` − 주문 중 ${fmtQty(s.onOrder)}` : ''
+  const head = s.suggestedQty === 0 ? '주문 안 해도 됨' : `권장 ${fmtQty(s.suggestedQty)}${unit}`
+  return `${head} (하루 ${fmtQty(s.dailyUsage)} × ${s.leadTimeDays + 7}일 + 안전 ${fmtQty(s.safetyStock)} − 보유 ${fmtQty(have)}${onOrder})`
+}
+
+export type CountInputAction = { kind: 'skip' } | { kind: 'delete' } | { kind: 'invalid' } | { kind: 'save'; qty: number }
+
+/** 실사 센 수량 칸을 벗어날 때 할 일. 저장된 줄을 비우면 삭제(잘못 센 품목 빼기). */
+export function countInputAction(value: string, saved: number | undefined): CountInputAction {
+  if (value.trim() === '') return saved == null ? { kind: 'skip' } : { kind: 'delete' }
+  const qty = parseQty(value, true)
+  if (qty == null) return { kind: 'invalid' }
+  return qty === saved ? { kind: 'skip' } : { kind: 'save', qty }
+}

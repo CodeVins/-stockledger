@@ -126,6 +126,34 @@ class StockQueryIntegrationTest {
     }
 
     @Test
+    void 매장_전체_원장은_품목을_가리지_않고_최신순_품목_이름_포함() throws Exception {
+        openStock(mvc, owner.token(), bean, store1, "5");
+        openStock(mvc, owner.token(), milk, store2, "3");
+        String staff = createMember(mvc, owner.token(), "STAFF");
+        issue(staff, bean, store1, "1");
+
+        JsonNode page = getJson(mvc, owner.token(), "/api/ledger", 200);
+        assertThat(rows(page, "itemName")).containsExactly("원두", "우유", "원두");
+        JsonNode latest = page.get("content").get(0);
+        assertThat(latest.get("sku").asText()).isEqualTo("BEAN-1");
+        assertThat(latest.get("unit").asText()).isEqualTo("kg");
+        assertThat(latest.get("createdByName").asText()).isEqualTo("직원");
+        assertThat(page.get("size").asInt()).isEqualTo(50);
+
+        assertThat(rows(getJson(mvc, owner.token(), "/api/ledger?warehouseId=" + store2, 200), "itemName"))
+                .containsExactly("우유");
+    }
+
+    @Test
+    void 매장_전체_원장은_다른_매장_기록이_안_보이고_직원은_403() throws Exception {
+        openStock(mvc, owner.token(), bean, store1, "5");
+        Owner other = signup(mvc);
+        assertThat(getJson(mvc, other.token(), "/api/ledger", 200).get("totalElements").asInt()).isZero();
+        String staff = createMember(mvc, owner.token(), "STAFF");
+        getJson(mvc, staff, "/api/ledger", 403);
+    }
+
+    @Test
     void 원장_처리자_필터() throws Exception {
         openStock(mvc, owner.token(), bean, store1, "5");
         String staff = createMember(mvc, owner.token(), "STAFF");

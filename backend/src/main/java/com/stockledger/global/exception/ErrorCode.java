@@ -61,6 +61,14 @@ public enum ErrorCode {
     SAME_WAREHOUSE_TRANSFER(HttpStatus.BAD_REQUEST, "출발 창고와 도착 창고가 같습니다."),
     RECEIVED_EXCEEDS_SHIPPED(HttpStatus.BAD_REQUEST, "받은 수량이 보낸 수량을 넘습니다."),
 
+    // 6단계 실사·품목 확장
+    STOCK_COUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "실사를 찾을 수 없습니다."),
+    COUNT_ALREADY_OPEN(HttpStatus.CONFLICT, "이 창고에 진행 중인 실사가 있습니다."),
+    INVALID_COUNT_STATUS(HttpStatus.CONFLICT, "현재 실사 상태에서는 할 수 없는 작업입니다."),
+    COUNT_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
+    DUPLICATE_BARCODE(HttpStatus.CONFLICT, "같은 바코드의 품목이 이미 있습니다."),
+    IMPORT_INVALID(HttpStatus.BAD_REQUEST, "파일에 오류가 있는 줄이 있습니다. 미리보기에서 확인해 주세요."),
+
     // 멱등성
     IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다.");

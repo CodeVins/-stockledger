@@ -36,7 +36,7 @@ class AuthIntegrationTest {
         JsonNode created = signup(email);
 
         JsonNode loginRes = postJson(mvc, null, "/api/auth/login", Map.of("email", email, "password", PASSWORD), 200);
-        assertThat(loginRes.get("expiresIn").asLong()).isEqualTo(7200);
+        assertThat(loginRes.get("expiresIn").asLong()).isEqualTo(604800);
 
         LoginMember me = jwtProvider.parse(loginRes.get("accessToken").asText());
         assertThat(me.role()).isEqualTo(Role.OWNER);

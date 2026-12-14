@@ -41,6 +41,10 @@
 | 2026-12-08 | 재고 이동: 도착 수량 입력·차이는 이동 손실(TRANSIT_LOSS) 기록, 요청 시 출발 창고 할당, 재고 변경 경로를 실재고·할당·이동중 세 수량으로 확장 |
 | 2026-12-08 | 4단계를 4-1 월별 수불부(조회·성능·정합성 배치), 4-2 배포로 분할. 수불부는 수량만(금액 평가는 확장), 월 단위, 월 마감 스냅샷(PLANNING의 일 단위 대신) + 그달 원장 집계, CSV 내려받기 |
 | 2026-12-08 | 수불부 성능: 스냅샷으로 기초 계산 시 원장 합계 대비 약 9.6배(413→43ms, 원장 500만 중 대상 50만). 인덱스 `(store_id, occurred_at)`는 스냅샷 경로에 이득이 없어 추가하지 않음 ([docs/benchmarks/2026-12-monthly-report.md](docs/benchmarks/2026-12-monthly-report.md)) |
+| 2026-12-14 | 배포는 화면까지 다 만든 뒤에. 화면은 "실제로 쓰는" 기준: 직원은 휴대폰(출고·폐기·반품·입고·이동 받기), 사장은 PC(발주·수불부·기준정보). 출고 입구는 홈 버튼과 현재고 줄 두 군데. 업무용이라 큰 글씨·강한 대비·상태는 색+글자 |
+| 2026-12-14 | 로그인 유지: refresh token 대신 요청마다 회원을 DB에서 다시 읽고(비활성 401, 역할은 DB 값) 토큰 수명 7일 (Claude 판단) |
+| 2026-12-14 | 매장 전체 처리 내역 `GET /api/ledger`(OWNER·MANAGER)와 인덱스 `idx_ledger_store_time` 추가(V6): 4-1에서 뺀 인덱스지만 이 경로는 매장 원장 최신순 50건이라 필요. 발주서 목록에 `itemNames` |
+| 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
 
@@ -50,18 +54,29 @@
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [x] 4-1단계 월별 수불부 — 구현 완료 2026-12-08, 테스트 314개(벤치마크 1개는 `BENCH=1`일 때만), 로컬 시연 확인(브랜치 feature/monthly-report, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
-- [ ] 화면(React)
+- [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
+
+- [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), 브랜치 feature/extensions ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
 - 3-2: 요청이 출발 창고 가용을 줄여, 이동 대기 중 출발 창고가 자동 발주 대상이 될 수 있음(설계상 가용 기준)
 - 4-1: 성능 비교 데이터는 처리자 1명이라 `idx_ledger_store_member_time`이 유리하게 측정됨 → 직원 다수 데이터로 재측정 여지
-- 4-1: CSV 엔드포인트의 오류(400/404) 본문은 JSON → 브라우저 내려받기 시 JSON이 열림
+- 4-1: CSV 오류 본문이 JSON인 문제는 화면에서 blob을 읽어 메시지로 띄우는 것으로 해결(API는 그대로)
+- 6: 실사 확정 원장(reason COUNT)은 정정 버튼을 숨김(서버도 ref_type으로 409)
+- 6: 카메라 스캔(`BarcodeDetector`)은 안드로이드 크롬 + HTTPS에서만 동작 → 배포 후 실기기 확인 필요. 윈도우 크롬·아이폰은 스캔 버튼이 숨고, 스캐너·직접 입력 + Enter로 고른다
+- 5: 원장 처리자 필터는 직원 목록 API가 OWNER 전용이라 MANAGER에게 숨김
+- 5: 비밀번호를 바꿔도 이미 발급된 토큰은 7일간 유효 → 필요하면 `member.token_version` 클레임
 
 ## 구조 · 실행
 
 ```
 docker-compose.yml        # 로컬 PostgreSQL 17 (db/user/pw: stockledger)
+frontend/                 # Vite + React 19 + TS + Tailwind 4 + react-router + axios (펫케어와 같은 구성, 의존성 추가 금지)
+  src/lib/                # api.ts(axios·useApi·usePaged·useKeyedPost), format.ts, types.ts(백엔드 DTO 모양)
+  src/components/         # ui.tsx(Button·Badge·Qty 등 가시성 규칙), Pickers.tsx(품목 고르기·Sheet·ConfirmSheet), Layout.tsx(메뉴·역할)
+  src/pages/              # 도메인별 화면
+  checks/                 # lib.check.ts(npm run check), seed.mjs(로컬 시연 데이터)
 backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
   src/main/java/com/stockledger/
     domain/<도메인>/       # 엔티티·Repository·Service·Controller·dto/ 를 도메인별로 묶음
@@ -74,6 +89,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 - DB: 루트에서 `docker compose up -d`
 - 앱: `cd backend && ./gradlew bootRun` → http://localhost:8080
 - 테스트: `cd backend && ./gradlew test` (Testcontainers가 `postgres:17-alpine`을 직접 띄움)
+- 화면: `cd frontend && npm install && npm run dev` → http://localhost:5173 (`/api`는 8080으로 프록시). 빌드 `npm run build`, 로직 확인 `npm run check`, 시연 데이터 `node checks/seed.mjs`
 - 스키마 변경은 새 Flyway 파일(`V2__...sql`)로만. 기존 마이그레이션 수정 금지.
 
 **API 요약 (1단계)** — Swagger UI: http://localhost:8080/swagger-ui.html
@@ -82,8 +98,8 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/auth/signup`, `/login` | 공개 |
 | `GET /api/members/me`, `PATCH /api/members/me/password` | 전체 |
 | `GET·POST /api/members`, `PATCH /api/members/{id}` | OWNER |
-| `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 |
-| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER |
+| `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 (품목·현재고 keyword는 이름·SKU 부분 일치 + 바코드 정확히 일치) |
+| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기) |
 
 **API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
 | 경로 | 권한 | 원장 |
@@ -94,12 +110,13 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
 | `POST /api/ledger/{id}/reverse` (memo 선택) | OWNER·MANAGER | 원래 유형, 반대 부호, CORRECTION, 1회만 |
 | `GET /api/stocks?warehouseId=&belowSafety=&keyword=` | 전체 | 현재고(잔액 행 기준, 정책 left join) |
-| `GET /api/stocks/{itemId}/ledger?warehouseId=&from=&to=&memberId=` | 전체 | 원장 최신순, 처리자 이름, reversed, 기본 50건 |
+| `GET /api/stocks/{itemId}/ledger?warehouseId=&from=&to=&memberId=` | 전체 | 원장 최신순, 품목·처리자 이름, reversed, 기본 50건 |
+| `GET /api/ledger?warehouseId=&from=&to=&memberId=` | OWNER·MANAGER | 매장 전체 최근 처리 내역(같은 쿼리에서 품목 조건만 뺌), 인덱스 `idx_ledger_store_time`(V6) |
 
 **API 요약 (3-1단계 발주)** — 상태: DRAFT → ORDERED → PARTIALLY_RECEIVED → RECEIVED, 부분 입고는 CLOSED로 마감, DRAFT·ORDERED는 CANCELED. 허용 안 된 전이 409 `INVALID_PO_STATUS`, 동시 변경은 `@Version` → 409 `PO_CONFLICT`
 | 경로 | 권한 | 비고 |
 | --- | --- | --- |
-| `GET /api/purchase-orders?status=&supplierId=&warehouseId=&autoGenerated=` | 전체 | 최신순, 기본 20건, 공급처·창고 이름·줄 수 |
+| `GET /api/purchase-orders?status=&supplierId=&warehouseId=&autoGenerated=` | 전체 | 최신순, 기본 20건, 공급처·창고 이름·줄 수·`itemNames`(줄 순서, 페이지당 쿼리 1번 추가) |
 | `GET /api/purchase-orders/{id}` | 전체 | 줄별 ordered/received/returned/remaining, 입고 이력 |
 | `POST /api/purchase-orders` | OWNER·MANAGER | DRAFT. 줄 1~100, 같은 품목 중복 400, 비활성 대상 409 |
 | `PUT /api/purchase-orders/{id}/lines` | OWNER·MANAGER | DRAFT만, 줄 전체 교체(같은 품목은 제자리 수정) |
@@ -131,6 +148,27 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 기초 = 전월 `monthly_stock_snapshot`이 매장에 있으면 스냅샷(없는 품목은 0), 없으면 원장 합계. 그달 열은 유형별 순합계(정정 행 상계). 기말 이동중은 이동 문서로 계산(`shipped_at < 월말 ≤ received_at`).
 
+**API 요약 (6단계 재고 실사)** — OPEN → COMPLETED 또는 CANCELED. 창고마다 OPEN 1개(부분 유니크 `uk_stock_count_open`). 허용 안 된 전이 409 `INVALID_COUNT_STATUS`, 다른 매장 404 `STOCK_COUNT_NOT_FOUND`
+| 경로 | 권한 | 비고 |
+| --- | --- | --- |
+| `POST /api/stock-counts` `{warehouseId,memo}` | 전체 | 201. 진행 중이면 409 `COUNT_ALREADY_OPEN` |
+| `GET /api/stock-counts?warehouseId=&status=` · `GET /api/stock-counts/{id}` | 전체 | 최신순 20건, 줄 수·차이 줄 수 / 줄: 센 수량·book·차이·처리자 |
+| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty}` · `DELETE` 같은 경로 | 전체 | 화면은 칸을 비우면 DELETE. 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
+| `POST /api/stock-counts/{id}/complete` | OWNER·MANAGER | Idempotency-Key 필수. 차이(센 − book) ≠ 0인 줄만 on_hand ± 차이 + 원장 ADJUSTMENT/COUNT, ref_type=STOCK_COUNT(정정 불가). 가용 부족 시 전부 롤백 409 |
+| `POST /api/stock-counts/{id}/cancel` | OWNER·MANAGER | OPEN만 |
+
+실사 잠금: 줄 입력은 실사 행 `FOR SHARE`(여러 명이 동시에 세도 됨), 확정·취소는 `FOR UPDATE` 후 줄을 읽는다 → 확정 중 들어온 입력은 기다렸다가 409.
+
+**API 요약 (6단계 품목 CSV 일괄 등록)** — OWNER·MANAGER, multipart `file` + `warehouseId`(초기재고 칸이 하나라도 있으면 필수, 없으면 400)
+| 경로 | 비고 |
+| --- | --- |
+| `POST /api/items/import/preview` | 저장 없음. `{newCount,existsCount,errorCount,rows:[{line,sku,…,opening,status NEW·EXISTS·ERROR,errors[]}]}` |
+| `POST /api/items/import` | Idempotency-Key 필수(이미 있는 SKU 줄의 초기재고는 무시, 창고도 요구하지 않음)(지문 = 파일 SHA-256 + warehouseId), 201. 다시 검증해 ERROR가 있으면 400 `{code:IMPORT_INVALID,message,preview}`로 아무것도 안 만듦. NEW만 품목 생성 + 초기재고 > 0이면 ADJUSTMENT/OPENING 원장(메모 "CSV 일괄 등록"). 그사이 생긴 SKU는 EXISTS로 건너뜀 |
+
+파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
+
+**권장 발주 수량** `GET /api/purchase-orders/suggestions?warehouseId=&supplierId=&itemIds=1,2` (OWNER·MANAGER, 제안만 — 자동 발주는 정책 reorder_qty 그대로): 하루 사용량 = 최근 28일 (ISSUE + DISPOSAL + TRANSFER_OUT) 순합계(정정 상계) ÷ 기간(첫 원장부터 오늘까지 일수를 7~28로 자름, KST). 권장 = 올림(하루 × (리드타임 + 7) + 안전재고 − (가용 + 이동중 + ORDERED·PARTIALLY_RECEIVED 남은 수량)), 0 미만 0, 사용 0이면 null("사용 기록 부족"). 리드타임은 supplierId → 정책 공급처 → 0. 응답은 요청 품목 순서, 근거 값 전부 포함. 테스트는 원장 시각을 못 바꾸므로 `now`를 미래로 넘겨 검증
+
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
 안전재고 정책을 저장하면 `ensureBalance`로 0 잔액 행이 생긴다 → 재고 기록이 없는 정책 품목도 현재고·미달 목록에 나온다.
@@ -145,8 +183,11 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
 
+**인증 (5단계에서 바꿈)**: `JwtAuthenticationFilter`가 토큰 검증 후 회원을 PK로 다시 읽는다. 비활성이면 401, 역할·매장은 DB 값 → 비활성화·강등이 다음 요청부터 적용. 토큰 수명 `P7D`.
+
+**화면 규칙**: 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
+
 **알려진 한계 (1단계에서 받아들임)**
-- 이미 발급된 JWT는 만료(2시간)까지 유효하다. 비활성화된 직원도, MANAGER→STAFF로 강등된 직원도 그 사이 기존 토큰으로 이전 권한을 쓸 수 있다. 해결은 refresh token 도입 또는 요청마다 회원 상태 확인 — 화면 단계에서 검토.
 - 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).
 
 **환경 메모**: 이 PC의 `python`은 Windows 스토어 스텁이라 동작하지 않는다. 파일 수정은 Edit 도구로.

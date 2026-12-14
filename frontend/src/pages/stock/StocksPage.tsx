@@ -1,0 +1,124 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useSession } from '../../auth/Session'
+import { Sheet, useDebounced } from '../../components/Pickers'
+import { Badge, Button, Card, Empty, Input, Loading, Notice, PageTitle, Qty, Select, Table } from '../../components/ui'
+import { usePaged } from '../../lib/api'
+import type { StockRow } from '../../lib/types'
+import type { Picked } from './MovementPage'
+
+const isBelow = (r: StockRow) => r.safetyStock != null && r.available < r.safetyStock
+
+function StockState({ r }: { r: StockRow }) {
+  if (isBelow(r)) return <Badge tone="danger">미달</Badge>
+  if (r.safetyStock == null) return <span className="text-sm text-slate-600">기준 없음</span>
+  return <Badge tone="ok">정상</Badge>
+}
+
+export default function StocksPage() {
+  const { warehouses, current, isManager, setCurrent } = useSession()
+  const navigate = useNavigate()
+  const [warehouseId, setWarehouseId] = useState<string>(() => (isManager ? '' : String(current?.id ?? '')))
+  const [keyword, setKeyword] = useState('')
+  const [below, setBelow] = useState(false)
+  const [sheet, setSheet] = useState<StockRow>()
+  const q = useDebounced(keyword)
+  const { rows, loading, error, total, hasMore, more } = usePaged<StockRow>('/stocks',
+    { warehouseId, keyword: q, belowSafety: below || undefined })
+
+  const go = (path: string, r: StockRow) => {
+    const picked: Picked = { itemId: r.itemId, name: r.itemName, sku: r.sku, unit: r.unit, warehouseId: r.warehouseId, available: r.available }
+    if (r.warehouseId !== current?.id) setCurrent(r.warehouseId) // 고른 줄의 창고로 작업 창고를 맞춘다
+    navigate(path, { state: { picked } })
+  }
+
+  return (
+    <>
+      <PageTitle actions={isManager && <Link to="/stocks/opening"><Button variant="neutral">초기 재고 등록</Button></Link>}>
+        현재고
+      </PageTitle>
+
+      <Card className="mb-4 grid gap-3 md:grid-cols-[2fr_1fr_auto] md:items-center">
+        <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
+        <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} aria-label="창고">
+          <option value="">전체 창고</option>
+          {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </Select>
+        <label className="flex min-h-12 items-center gap-2 font-bold">
+          <input type="checkbox" className="size-6" checked={below} onChange={(e) => setBelow(e.target.checked)} />
+          미달만 보기
+        </label>
+      </Card>
+
+      {error && <Notice kind="error">{error}</Notice>}
+      <p className="mb-2 font-bold text-slate-700">{total}건 · 줄을 누르면 출고·폐기·반품</p>
+
+      {loading && rows.length === 0 ? <Loading /> : rows.length === 0 ? (
+        <Empty>{below ? '안전재고 미달 품목이 없습니다.' : '재고 기록이 없습니다. 초기 재고를 등록하거나 입고를 받아 주세요.'}</Empty>
+      ) : (
+        <>
+          {/* 휴대폰: 카드 */}
+          <ul className="grid gap-2 md:hidden">
+            {rows.map((r) => (
+              <li key={`${r.itemId}-${r.warehouseId}`}>
+                <button type="button" onClick={() => setSheet(r)}
+                  className={`w-full rounded-xl border-2 bg-white p-3 text-left ${isBelow(r) ? 'border-red-700' : 'border-slate-300'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-lg font-extrabold">{r.itemName}</div>
+                      <div className="text-sm text-slate-700">{r.sku} · {r.warehouseName}</div>
+                    </div>
+                    <StockState r={r} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>가용 <Qty value={r.available} unit={r.unit} className="text-2xl" /></span>
+                    {r.safetyStock != null && <span className="self-end text-slate-700">안전 <Qty value={r.safetyStock} /></span>}
+                    {r.inTransit > 0 && <span className="self-end text-blue-800">오는 중 <Qty value={r.inTransit} /></span>}
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {/* PC: 표 */}
+          <div className="hidden md:block">
+            <Table head={['품목', 'SKU', '창고', '실재고', '할당', '가용', '오는 중', '안전재고', '상태', '']}>
+              {rows.map((r) => (
+                <tr key={`${r.itemId}-${r.warehouseId}`} className={isBelow(r) ? '!bg-red-50' : ''}>
+                  <td className="font-bold">{r.itemName}</td>
+                  <td>{r.sku}</td>
+                  <td>{r.warehouseName}</td>
+                  <td className="text-right"><Qty value={r.onHand} /></td>
+                  <td className="text-right"><Qty value={r.allocated} /></td>
+                  <td className="text-right text-lg"><Qty value={r.available} unit={r.unit} /></td>
+                  <td className="text-right"><Qty value={r.inTransit} /></td>
+                  <td className="text-right">{r.safetyStock == null ? '-' : <Qty value={r.safetyStock} />}</td>
+                  <td><StockState r={r} /></td>
+                  <td><Button variant="neutral" onClick={() => setSheet(r)}>처리</Button></td>
+                </tr>
+              ))}
+            </Table>
+          </div>
+          {hasMore && <Button variant="neutral" className="mt-4 w-full" onClick={more} disabled={loading}>더 보기</Button>}
+        </>
+      )}
+
+      {sheet && (
+        <Sheet title={`${sheet.itemName} · ${sheet.warehouseName}`} onClose={() => setSheet(undefined)}>
+          <p className="mb-4 text-lg">가용 <Qty value={sheet.available} unit={sheet.unit} className="text-2xl" /></p>
+          {sheet.warehouseId !== current?.id && (
+            <Notice kind="warn">처리하면 작업 창고가 {current?.name} → {sheet.warehouseName}(으)로 바뀝니다.</Notice>
+          )}
+          <div className="grid gap-2">
+            <Button size="lg" onClick={() => go('/move/issue', sheet)}>출고</Button>
+            <Button size="lg" variant="danger" onClick={() => go('/move/disposal', sheet)}>폐기</Button>
+            <Button size="lg" variant="success" onClick={() => go('/move/return', sheet)}>고객 반품</Button>
+            <Button size="lg" variant="neutral" onClick={() => navigate(`/stocks/${sheet.itemId}/ledger?warehouseId=${sheet.warehouseId}`)}>
+              기록(원장) 보기
+            </Button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  )
+}

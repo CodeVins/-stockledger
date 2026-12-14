@@ -31,7 +31,7 @@ public class ItemRepositoryImpl implements ItemRepositoryCustom {
 
         List<ItemResponse> content = queryFactory
                 .select(Projections.constructor(ItemResponse.class,
-                        item.id, item.sku, item.name, item.unit, item.category, item.active))
+                        item.id, item.sku, item.name, item.unit, item.category, item.barcode, item.active))
                 .from(item)
                 .where(where)
                 .orderBy(item.id.asc())
@@ -48,7 +48,7 @@ public class ItemRepositoryImpl implements ItemRepositoryCustom {
             return null;
         }
         String k = keyword.trim();
-        return item.sku.containsIgnoreCase(k).or(item.name.containsIgnoreCase(k));
+        return item.sku.containsIgnoreCase(k).or(item.name.containsIgnoreCase(k)).or(item.barcode.eq(k));
     }
 
     private BooleanExpression categoryEq(String category) {

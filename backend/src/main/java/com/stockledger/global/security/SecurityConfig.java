@@ -1,6 +1,7 @@
 package com.stockledger.global.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stockledger.domain.member.MemberRepository;
 import com.stockledger.global.exception.ErrorCode;
 import com.stockledger.global.exception.ErrorResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,6 +27,7 @@ public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
     private final ObjectMapper objectMapper;
+    private final MemberRepository memberRepository;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -41,7 +43,7 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> write(res, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((req, res, ex) -> write(res, ErrorCode.FORBIDDEN)))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthenticationFilter(memberRepository, jwtProvider), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

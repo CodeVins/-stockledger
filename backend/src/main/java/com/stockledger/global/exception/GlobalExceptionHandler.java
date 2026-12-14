@@ -1,5 +1,8 @@
 package com.stockledger.global.exception;
 
+import com.stockledger.domain.count.StockCount;
+import com.stockledger.domain.item.importer.ImportInvalidException;
+import java.util.Map;
 import com.stockledger.domain.transfer.Transfer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +26,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
-        return respond(e.getErrorCode(), e.getErrorCode().getMessage());
+        return respond(e.getErrorCode(), e.getMessage());
+    }
+
+    /** CSV 등록 검증 실패: 화면이 줄별 사유를 다시 그릴 수 있게 미리보기를 함께 싣는다. */
+    @ExceptionHandler(ImportInvalidException.class)
+    public ResponseEntity<Map<String, Object>> handleImportInvalid(ImportInvalidException e) {
+        ErrorCode code = e.getErrorCode();
+        return ResponseEntity.status(code.getStatus())
+                .body(Map.of("code", code.name(), "message", code.getMessage(), "preview", e.getPreview()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -55,8 +66,9 @@ public class GlobalExceptionHandler {
     /** 문서(@Version: 발주서·이동)를 다른 요청이 먼저 바꾼 경우. 재시도하지 않고 새로고침을 안내한다. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException e) {
-        ErrorCode code = Transfer.class.getName().equals(e.getPersistentClassName())
-                ? ErrorCode.TRANSFER_CONFLICT : ErrorCode.PO_CONFLICT;
+        String entity = e.getPersistentClassName();
+        ErrorCode code = Transfer.class.getName().equals(entity) ? ErrorCode.TRANSFER_CONFLICT
+                : StockCount.class.getName().equals(entity) ? ErrorCode.COUNT_CONFLICT : ErrorCode.PO_CONFLICT;
         return respond(code, code.getMessage());
     }
 

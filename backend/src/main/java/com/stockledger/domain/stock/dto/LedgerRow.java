@@ -5,8 +5,9 @@ import com.stockledger.domain.stock.LedgerType;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-/** 원장 한 줄. reversed = 이 행을 되돌린 정정 행이 있는지. */
-public record LedgerRow(Long id, Instant occurredAt, Long warehouseId, String warehouseName, LedgerType type,
+/** 원장 한 줄. reversed = 이 행을 되돌린 정정 행이 있는지. 품목 정보는 매장 전체 원장에서 쓴다. */
+public record LedgerRow(Long id, Instant occurredAt, Long itemId, String sku, String itemName, String unit,
+                        Long warehouseId, String warehouseName, LedgerType type,
                         LedgerReason reason, BigDecimal qty, String memo, Long createdById, String createdByName,
                         Long reversalOf, boolean reversed) {
 }

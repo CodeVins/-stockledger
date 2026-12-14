@@ -32,7 +32,8 @@ stock:
 jwt:
   # 기본값 없음: 운영에서 JWT_SECRET이 없으면 기동 실패. 로컬은 application-local.yml
   secret: ${JWT_SECRET}
-  expiration: PT2H
+  # 요청마다 회원 상태를 확인하므로 길게 둔다(JwtAuthenticationFilter)
+  expiration: P7D
 
 batch:
   # 03:00 자동 발주, 03:30 멱등키 정리 (BatchScheduler). 테스트에서는 끈다

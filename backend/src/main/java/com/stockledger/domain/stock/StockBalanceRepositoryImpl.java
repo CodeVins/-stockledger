@@ -68,6 +68,6 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
             return null;
         }
         String k = keyword.trim();
-        return item.sku.containsIgnoreCase(k).or(item.name.containsIgnoreCase(k));
+        return item.sku.containsIgnoreCase(k).or(item.name.containsIgnoreCase(k)).or(item.barcode.eq(k));
     }
 }
