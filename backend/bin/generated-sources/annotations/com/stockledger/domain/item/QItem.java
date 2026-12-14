@@ -23,6 +23,8 @@ public class QItem extends EntityPathBase<Item> {
 
     public final BooleanPath active = createBoolean("active");
 
+    public final StringPath barcode = createString("barcode");
+
     public final StringPath category = createString("category");
 
     //inherited

@@ -8,4 +8,8 @@ public interface ItemRepository extends JpaRepository<Item, Long>, ItemRepositor
     Optional<Item> findByIdAndStoreId(Long id, Long storeId);
 
     boolean existsByStoreIdAndSku(Long storeId, String sku);
+
+    boolean existsByStoreIdAndBarcode(Long storeId, String barcode);
+
+    boolean existsByStoreIdAndBarcodeAndIdNot(Long storeId, String barcode, Long id);
 }

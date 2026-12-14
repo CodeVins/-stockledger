@@ -96,8 +96,8 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/auth/signup`, `/login` | 공개 |
 | `GET /api/members/me`, `PATCH /api/members/me/password` | 전체 |
 | `GET·POST /api/members`, `PATCH /api/members/{id}` | OWNER |
-| `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 |
-| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER |
+| `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 (품목·현재고 keyword는 이름·SKU 부분 일치 + 바코드 정확히 일치) |
+| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기) |
 
 **API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
 | 경로 | 권한 | 원장 |

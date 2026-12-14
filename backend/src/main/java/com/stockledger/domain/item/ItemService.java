@@ -33,15 +33,25 @@ public class ItemService {
         if (itemRepository.existsByStoreIdAndSku(storeId, sku)) {
             throw new BusinessException(ErrorCode.DUPLICATE_SKU);
         }
+        String barcode = trimToNull(req.barcode());
+        if (barcode != null && itemRepository.existsByStoreIdAndBarcode(storeId, barcode)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_BARCODE);
+        }
         Item saved = itemRepository.save(
-                new Item(storeId, sku, req.name().trim(), req.unit().trim(), trimToNull(req.category())));
+                new Item(storeId, sku, req.name().trim(), req.unit().trim(), trimToNull(req.category()), barcode));
         return ItemResponse.from(saved);
     }
 
     @Transactional
     public ItemResponse update(Long storeId, Long id, ItemUpdateRequest req) {
         Item item = get(storeId, id);
-        item.update(trimToNull(req.name()), trimToNull(req.unit()), trimToNull(req.category()), req.active());
+        String barcode = trimToNull(req.barcode());
+        if (barcode != null && itemRepository.existsByStoreIdAndBarcodeAndIdNot(storeId, barcode, id)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_BARCODE);
+        }
+        // 바코드: null = 그대로, "" = 지우기
+        item.update(trimToNull(req.name()), trimToNull(req.unit()), trimToNull(req.category()),
+                req.barcode() == null ? null : (barcode == null ? "" : barcode), req.active());
         return ItemResponse.from(item);
     }
 

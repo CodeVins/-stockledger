@@ -35,19 +35,27 @@ public class Item extends BaseTimeEntity {
     @Column(length = 50)
     private String category;
 
+    /** 매장 안에서 유니크(NULL은 여러 개 가능). 검색은 정확히 같을 때만. */
+    @Column(length = 50)
+    private String barcode;
+
     @Column(nullable = false)
     private boolean active = true;
 
-    public Item(Long storeId, String sku, String name, String unit, String category) {
+    public Item(Long storeId, String sku, String name, String unit, String category, String barcode) {
         this.storeId = storeId;
         this.sku = sku;
         this.name = name;
         this.unit = unit;
         this.category = category;
+        this.barcode = barcode;
     }
 
-    /** null인 값은 그대로 둔다. */
-    public void update(String name, String unit, String category, Boolean active) {
+    /** null인 값은 그대로 둔다. 바코드는 빈 문자열이면 지운다. */
+    public void update(String name, String unit, String category, String barcode, Boolean active) {
+        if (barcode != null) {
+            this.barcode = barcode.isBlank() ? null : barcode.trim();
+        }
         if (name != null) {
             this.name = name;
         }
