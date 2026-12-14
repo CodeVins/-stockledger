@@ -20,7 +20,7 @@ export function Button({
       type="button"
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg border-2 font-bold transition-colors',
+        'inline-flex items-center justify-center gap-2 rounded-lg border-2 font-bold whitespace-nowrap transition-colors',
         'disabled:cursor-not-allowed disabled:opacity-50',
         size === 'lg' ? 'min-h-16 px-5 text-lg' : 'min-h-12 px-4',
         variants[variant],
@@ -160,7 +160,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
         <thead className="bg-slate-800 text-white">
           <tr>{head.map((h, i) => <th key={i} className="px-3 py-2 font-bold whitespace-nowrap">{h}</th>)}</tr>
         </thead>
-        <tbody className="[&>tr]:border-t [&>tr]:border-slate-200 [&>tr:nth-child(even)]:bg-slate-50 [&_td]:px-3 [&_td]:py-2">
+        <tbody className="[&>tr]:border-t [&>tr]:border-slate-200 [&>tr:nth-child(even)]:bg-slate-50 [&_td]:px-3 [&_td]:py-2 [&_td]:whitespace-nowrap">
           {children}
         </tbody>
       </table>

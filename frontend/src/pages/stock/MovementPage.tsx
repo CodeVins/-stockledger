@@ -130,7 +130,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
             </Field>
           </Card>
 
-          <Button type="submit" size="lg" variant={cfg.variant} className="w-full" disabled={!canSubmit}>
+          <Button type="submit" size="lg" variant={cfg.variant} className="sticky bottom-20 w-full shadow-lg md:static md:shadow-none" disabled={!canSubmit}>
             {busy ? '처리 중…' : n != null ? `${fmtQty(n)}${picked.unit} ${cfg.title}하기` : `${cfg.title}하기`}
           </Button>
         </form>

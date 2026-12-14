@@ -117,7 +117,7 @@ export function ReceiptPage() {
         ))}
       </ul>
       <Field label="메모 (선택)"><Input value={memo} maxLength={200} onChange={(e) => setMemo(e.target.value)} /></Field>
-      <Button size="lg" variant="success" className="w-full" disabled={busy || invalid || send.length === 0} onClick={submit}>
+      <Button size="lg" variant="success" className="sticky bottom-20 w-full shadow-lg md:static md:shadow-none" disabled={busy || invalid || send.length === 0} onClick={submit}>
         {busy ? '처리 중…' : `${send.length}개 품목 입고 확정`}
       </Button>
     </div>

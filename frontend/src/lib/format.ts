@@ -9,7 +9,12 @@ export const fmtSigned = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + qty
 const dt = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 })
-export const fmtDateTime = (iso: string | null | undefined) => (iso ? dt.format(new Date(iso)) : '-')
+/** "12/14 18:19" (KST) */
+export function fmtDateTime(iso: string | null | undefined) {
+  if (!iso) return '-'
+  const p = Object.fromEntries(dt.formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`
+}
 /** LocalDate(yyyy-MM-dd)는 그대로 짧게. */
 export const fmtDate = (d: string | null | undefined) => (d ? d.slice(5).replace('-', '/') : '-')
 
