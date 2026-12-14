@@ -41,6 +41,8 @@
 | 2026-12-08 | 재고 이동: 도착 수량 입력·차이는 이동 손실(TRANSIT_LOSS) 기록, 요청 시 출발 창고 할당, 재고 변경 경로를 실재고·할당·이동중 세 수량으로 확장 |
 | 2026-12-08 | 4단계를 4-1 월별 수불부(조회·성능·정합성 배치), 4-2 배포로 분할. 수불부는 수량만(금액 평가는 확장), 월 단위, 월 마감 스냅샷(PLANNING의 일 단위 대신) + 그달 원장 집계, CSV 내려받기 |
 | 2026-12-08 | 수불부 성능: 스냅샷으로 기초 계산 시 원장 합계 대비 약 9.6배(413→43ms, 원장 500만 중 대상 50만). 인덱스 `(store_id, occurred_at)`는 스냅샷 경로에 이득이 없어 추가하지 않음 ([docs/benchmarks/2026-12-monthly-report.md](docs/benchmarks/2026-12-monthly-report.md)) |
+| 2026-12-14 | 배포는 화면까지 다 만든 뒤에. 화면은 "실제로 쓰는" 기준: 직원은 휴대폰(출고·폐기·반품·입고·이동 받기), 사장은 PC(발주·수불부·기준정보). 출고 입구는 홈 버튼과 현재고 줄 두 군데. 업무용이라 큰 글씨·강한 대비·상태는 색+글자 |
+| 2026-12-14 | 로그인 유지: refresh token 대신 요청마다 회원을 DB에서 다시 읽고(비활성 401, 역할은 DB 값) 토큰 수명 7일 (Claude 판단) |
 
 ## 진행 상황
 
@@ -50,18 +52,26 @@
 - [x] 3-2단계 재고 이동 — 구현 완료 2026-12-08, 테스트 287개, 로컬 시연 확인(브랜치 feature/transfer, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-transfer-design.md), [계획](docs/superpowers/plans/2026-12-08-transfer.md))
 - [x] 4-1단계 월별 수불부 — 구현 완료 2026-12-08, 테스트 314개(벤치마크 1개는 `BENCH=1`일 때만), 로컬 시연 확인(브랜치 feature/monthly-report, 최종 리뷰는 자체 검토) ([설계](docs/superpowers/specs/2026-12-08-monthly-report-design.md), [계획](docs/superpowers/plans/2026-12-08-monthly-report.md))
 - [ ] 4-2단계 배포 — 미착수(2026-12-08 사용자 요청으로 보류). 범위: Docker 이미지, GitHub Actions(빌드·테스트·배포), AWS EC2·RDS, Nginx, README·회고 글(PLANNING.md 7절 그림). 시작 시 설계(brainstorming)부터
-- [ ] 화면(React)
+- [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 318개, 프록시 경유 API 확인(브라우저 확장이 연결되지 않아 화면 클릭 확인은 남음), 브랜치 feature/frontend ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
 - 3-2: 요청이 출발 창고 가용을 줄여, 이동 대기 중 출발 창고가 자동 발주 대상이 될 수 있음(설계상 가용 기준)
 - 4-1: 성능 비교 데이터는 처리자 1명이라 `idx_ledger_store_member_time`이 유리하게 측정됨 → 직원 다수 데이터로 재측정 여지
-- 4-1: CSV 엔드포인트의 오류(400/404) 본문은 JSON → 브라우저 내려받기 시 JSON이 열림
+- 4-1: CSV 오류 본문이 JSON인 문제는 화면에서 blob을 읽어 메시지로 띄우는 것으로 해결(API는 그대로)
+- 5: 매장 전체 "최근 처리 내역" API가 없어 사장 홈에 직원 활동 목록이 없음 → 필요하면 `GET /api/ledger`(매장 전체) 추가
+- 5: 원장 처리자 필터는 직원 목록 API가 OWNER 전용이라 MANAGER에게 숨김
+- 5: 비밀번호를 바꿔도 이미 발급된 토큰은 7일간 유효 → 필요하면 `member.token_version` 클레임
 
 ## 구조 · 실행
 
 ```
 docker-compose.yml        # 로컬 PostgreSQL 17 (db/user/pw: stockledger)
+frontend/                 # Vite + React 19 + TS + Tailwind 4 + react-router + axios (펫케어와 같은 구성, 의존성 추가 금지)
+  src/lib/                # api.ts(axios·useApi·usePaged·useKeyedPost), format.ts, types.ts(백엔드 DTO 모양)
+  src/components/         # ui.tsx(Button·Badge·Qty 등 가시성 규칙), Pickers.tsx(품목 고르기·Sheet·ConfirmSheet), Layout.tsx(메뉴·역할)
+  src/pages/              # 도메인별 화면
+  checks/                 # lib.check.ts(npm run check), seed.mjs(로컬 시연 데이터)
 backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
   src/main/java/com/stockledger/
     domain/<도메인>/       # 엔티티·Repository·Service·Controller·dto/ 를 도메인별로 묶음
@@ -74,6 +84,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 - DB: 루트에서 `docker compose up -d`
 - 앱: `cd backend && ./gradlew bootRun` → http://localhost:8080
 - 테스트: `cd backend && ./gradlew test` (Testcontainers가 `postgres:17-alpine`을 직접 띄움)
+- 화면: `cd frontend && npm install && npm run dev` → http://localhost:5173 (`/api`는 8080으로 프록시). 빌드 `npm run build`, 로직 확인 `npm run check`, 시연 데이터 `node checks/seed.mjs`
 - 스키마 변경은 새 Flyway 파일(`V2__...sql`)로만. 기존 마이그레이션 수정 금지.
 
 **API 요약 (1단계)** — Swagger UI: http://localhost:8080/swagger-ui.html
@@ -145,8 +156,11 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **설정·비밀값**: `jwt.secret`은 `application.yml`에 기본값이 없다(`${JWT_SECRET}`) → 운영에서 환경변수가 없으면 기동 실패. `bootRun`은 자동으로 `local` 프로파일(`application-local.yml`의 개발용 키), 테스트는 `application-test.yml`.
 
+**인증 (5단계에서 바꿈)**: `JwtAuthenticationFilter`가 토큰 검증 후 회원을 PK로 다시 읽는다. 비활성이면 401, 역할·매장은 DB 값 → 비활성화·강등이 다음 요청부터 적용. 토큰 수명 `P7D`.
+
+**화면 규칙**: 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
+
 **알려진 한계 (1단계에서 받아들임)**
-- 이미 발급된 JWT는 만료(2시간)까지 유효하다. 비활성화된 직원도, MANAGER→STAFF로 강등된 직원도 그 사이 기존 토큰으로 이전 권한을 쓸 수 있다. 해결은 refresh token 도입 또는 요청마다 회원 상태 확인 — 화면 단계에서 검토.
 - 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).
 
 **환경 메모**: 이 PC의 `python`은 Windows 스토어 스텁이라 동작하지 않는다. 파일 수정은 Edit 도구로.
