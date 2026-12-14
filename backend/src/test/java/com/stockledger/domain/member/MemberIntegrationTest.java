@@ -145,6 +145,30 @@ class MemberIntegrationTest {
     }
 
     @Test
+    void 비활성화된_직원의_기존_토큰은_401() throws Exception {
+        Owner owner = signup(mvc);
+        String email = uniqueEmail();
+        long id = register(owner.token(), email, "STAFF");
+        String staffToken = login(mvc, email, PASSWORD);
+        patchMember(owner.token(), id, Map.of("active", false)).andExpect(status().isOk());
+
+        mvc.perform(get("/api/members/me").header("Authorization", bearer(staffToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 강등된_직원의_기존_토큰은_새_역할로_검사() throws Exception {
+        Owner owner = signup(mvc);
+        String email = uniqueEmail();
+        long id = register(owner.token(), email, "MANAGER");
+        String managerToken = login(mvc, email, PASSWORD);
+        patchMember(owner.token(), id, Map.of("role", "STAFF")).andExpect(status().isOk());
+
+        postJson(mvc, managerToken, "/api/warehouses", Map.of("name", "창고X", "type", "WAREHOUSE"), 403);
+    }
+
+    @Test
     void owner가_자기_자신_비활성화하면_400_CANNOT_MODIFY_OWNER() throws Exception {
         Owner owner = signup(mvc);
         patchMember(owner.token(), owner.memberId(), Map.of("active", false))

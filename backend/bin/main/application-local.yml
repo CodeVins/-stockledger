@@ -1,0 +1,3 @@
+# 로컬 개발 전용 (bootRun이 local 프로파일로 실행됨). 운영에서는 이 프로파일을 쓰지 않는다.
+jwt:
+  secret: local-dev-secret-at-least-32-bytes-long!!
