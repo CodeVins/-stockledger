@@ -49,8 +49,11 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
     prevWh.current = whId
   }, [whId])
 
+  // 방금 담은(또는 다시 고른) 줄의 수량 칸으로 한 번만 옮긴다. 비우지 않으면 타자마다 포커스를 빼앗는다
   useEffect(() => {
-    if (focusId != null) inputs.current.get(focusId)?.focus()
+    if (focusId == null) return
+    inputs.current.get(focusId)?.focus()
+    setFocusId(undefined)
   }, [focusId, lines])
 
   const pick = (p: Picked) => {
