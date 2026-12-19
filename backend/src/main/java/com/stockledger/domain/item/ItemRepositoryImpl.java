@@ -31,7 +31,8 @@ public class ItemRepositoryImpl implements ItemRepositoryCustom {
 
         List<ItemResponse> content = queryFactory
                 .select(Projections.constructor(ItemResponse.class,
-                        item.id, item.sku, item.name, item.unit, item.category, item.barcode, item.active))
+                        item.id, item.sku, item.name, item.unit, item.category, item.barcode, item.active,
+                        item.lotTracked))
                 .from(item)
                 .where(where)
                 .orderBy(item.id.asc())
