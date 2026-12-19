@@ -195,8 +195,8 @@ class PurchaseReceiptIntegrationTest {
     @Test
     void 다른_키_동시_입고_2건_중_하나는_409_PO_CONFLICT_원장_중복없음() throws Exception {
         LoginMember me = new LoginMember(owner.memberId(), owner.storeId(), Role.OWNER);
-        ReceiptRequest all = new ReceiptRequest(List.of(new ReceiptLineRequest(beanLine, new BigDecimal("10")),
-                new ReceiptLineRequest(milkLine, new BigDecimal("5"))), null);
+        ReceiptRequest all = new ReceiptRequest(List.of(new ReceiptLineRequest(beanLine, new BigDecimal("10"), null),
+                new ReceiptLineRequest(milkLine, new BigDecimal("5"), null)), null);
         List<Throwable> failures = runConcurrently(2, () -> receivingService.receive(me, newKey(), poId, all));
 
         assertThat(failures).hasSize(1);
@@ -214,7 +214,7 @@ class PurchaseReceiptIntegrationTest {
     void 다른_키_동시_부분입고도_줄수량과_원장이_일치() throws Exception {
         receive(owner.token(), poId, 201, beanLine, "1"); // PARTIALLY_RECEIVED
         LoginMember me = new LoginMember(owner.memberId(), owner.storeId(), Role.OWNER);
-        ReceiptRequest some = new ReceiptRequest(List.of(new ReceiptLineRequest(beanLine, new BigDecimal("2"))),
+        ReceiptRequest some = new ReceiptRequest(List.of(new ReceiptLineRequest(beanLine, new BigDecimal("2"), null)),
                 null);
         for (int round = 0; round < 3; round++) {
             runConcurrently(2, () -> receivingService.receive(me, newKey(), poId, some));

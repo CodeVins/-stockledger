@@ -79,8 +79,12 @@ public class StockCountService {
     public StockCountDetail putLine(LoginMember me, Long id, Long itemId, BigDecimal countedQty) {
         StockCount c = countRepository.findForLineByIdAndStoreId(id, me.storeId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.STOCK_COUNT_NOT_FOUND));
-        if (!itemService.get(me.storeId(), itemId).isActive()) {
+        Item item = itemService.get(me.storeId(), itemId);
+        if (!item.isActive()) {
             throw new BusinessException(ErrorCode.INACTIVE_TARGET);
+        }
+        if (item.isLotTracked()) { // 로트 실사는 2단계
+            throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
         }
         BigDecimal book = balanceRepository.findById(new StockBalanceId(itemId, c.getWarehouseId()))
                 .map(StockBalance::getOnHand).orElse(BigDecimal.ZERO);
@@ -103,6 +107,13 @@ public class StockCountService {
         String fingerprint = "POST /api/stock-counts/" + id + "/complete";
         return executor.execute(() -> idempotency.run(me.storeId(), key, fingerprint, StockCountDetail.class, () -> {
             StockCount c = lockForUpdate(me.storeId(), id);
+            // 표시를 켜기 전에 입력된 줄: 로트 없이 조정하면 로트 합계가 깨진다(로트 실사는 2단계)
+            List<Long> diffItems = c.getLines().stream().filter(l -> l.getDiff().signum() != 0)
+                    .map(StockCountLine::getItemId).toList();
+            if (!diffItems.isEmpty() && itemRepository.findAllByStoreIdAndIdIn(me.storeId(), diffItems).stream()
+                    .anyMatch(Item::isLotTracked)) {
+                throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
+            }
             c.complete(me.memberId(), Instant.now());
             countRepository.flush();
             List<StockChange> changes = c.getLines().stream()

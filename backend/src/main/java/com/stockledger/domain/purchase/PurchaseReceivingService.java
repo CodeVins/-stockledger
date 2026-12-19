@@ -53,7 +53,7 @@ public class PurchaseReceivingService {
                 PurchaseOrderLine line = po.receive(r.lineId(), r.qty());
                 AppliedChange applied = stockService.apply(new StockChange(me.storeId(), line.getItemId(),
                         line.getWarehouseId(), LedgerType.RECEIPT, null, r.qty(), null, me.memberId(), memo,
-                        REF_RECEIPT, receipt.getId()));
+                        REF_RECEIPT, receipt.getId()).withLot(r.expiresOn(), null));
                 receipt.addLine(line.getId(), r.qty(), applied.ledger().getId());
                 lines.add(new ReceiptResponse.Line(line.getId(), r.qty(), line.remaining(),
                         applied.ledger().getId()));

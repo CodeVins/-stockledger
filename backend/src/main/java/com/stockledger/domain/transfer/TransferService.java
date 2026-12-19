@@ -227,8 +227,12 @@ public class TransferService {
             }
         }
         for (TransferLineRequest l : lines) {
-            if (!itemService.get(storeId, l.itemId()).isActive()) {
+            Item item = itemService.get(storeId, l.itemId());
+            if (!item.isActive()) {
                 throw new BusinessException(ErrorCode.INACTIVE_TARGET);
+            }
+            if (item.isLotTracked()) { // 로트 이동은 2단계
+                throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
             }
         }
     }
