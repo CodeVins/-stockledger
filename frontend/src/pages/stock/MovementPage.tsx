@@ -153,9 +153,11 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
                           {l.sku}{l.available != null && <> · 가용 <Qty value={l.available} unit={l.unit} /></>}
                         </div>
                       </div>
-                      <QtyInput value={l.qty} placeholder="0" aria-label={`${l.name} 수량`} aria-invalid={!!err || undefined}
-                        className="w-28" ref={(el) => { if (el) inputs.current.set(l.itemId, el); else inputs.current.delete(l.itemId) }}
-                        onChange={(e) => setQty(l.itemId, e.target.value)} />
+                      <div className="w-28 shrink-0">
+                        <QtyInput value={l.qty} placeholder="0" aria-label={`${l.name} 수량`} aria-invalid={!!err || undefined}
+                          ref={(el) => { if (el) inputs.current.set(l.itemId, el); else inputs.current.delete(l.itemId) }}
+                          onChange={(e) => setQty(l.itemId, e.target.value)} />
+                      </div>
                       <span className="w-6 font-bold">{l.unit}</span>
                       <Button variant="neutral" aria-label={`${l.name} 빼기`} onClick={() => remove(l.itemId)}>✕</Button>
                     </div>
