@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { countInputAction, itemsLabel, parseQty, suggestionText } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
+import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
 // 수량: 0보다 크고 소수 3자리까지, 쉼표·공백 허용
 assert.equal(parseQty('2'), 2)
@@ -44,5 +45,27 @@ assert.deepEqual(countInputAction('3', 3), { kind: 'skip' })
 assert.deepEqual(countInputAction('2.5', 3), { kind: 'save', qty: 2.5 })
 assert.deepEqual(countInputAction('0', undefined), { kind: 'save', qty: 0 })
 assert.deepEqual(countInputAction('-1', 3), { kind: 'invalid' })
+
+
+// 담기: 같은 품목은 한 줄, 새 품목은 끝에
+const milk = { itemId: 1, name: '우유', sku: 'M', unit: '개', available: 5 }
+const bean = { itemId: 2, name: '원두', sku: 'B', unit: 'kg' }
+const one = addLine([], milk)
+assert.equal(one.length, 1)
+assert.equal(one[0].qty, '')
+assert.equal(addLine(one, milk).length, 1)
+const two = addLine(one, bean)
+assert.deepEqual(two.map((l) => l.itemId), [1, 2])
+
+// 줄 검사: 빈칸·0·형식 오류, 가용 초과(재고에서 고른 업무만)
+assert.ok(lineError({ ...one[0], qty: '' }, true))
+assert.ok(lineError({ ...one[0], qty: '0' }, true))
+assert.ok(lineError({ ...one[0], qty: '1.2345' }, true))
+assert.match(lineError({ ...one[0], qty: '6' }, true) ?? '', /가용 5개보다 많습니다/)
+assert.equal(lineError({ ...one[0], qty: '5' }, true), undefined)
+assert.equal(lineError({ ...one[0], qty: '6' }, false), undefined)
+
+// 보낼 줄: 쉼표 허용
+assert.deepEqual(toBatchLines([{ ...one[0], qty: '1,200' }]), [{ itemId: 1, qty: 1200 }])
 
 console.log('lib checks ok')

@@ -32,6 +32,8 @@ export interface LedgerRow {
   reason: LedgerReason | null; qty: number; memo: string | null; createdById: number | null
   createdByName: string | null; reversalOf: number | null; reversed: boolean
 }
+export interface BatchMovementResponse { lines: MovementResponse[] }
+
 export interface MovementResponse {
   ledgerId: number; itemId: number; warehouseId: number; type: LedgerType; qty: number; onHand: number; available: number
 }
