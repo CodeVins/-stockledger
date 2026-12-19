@@ -1,9 +1,13 @@
 package com.stockledger.domain.stock;
 
+import com.stockledger.domain.stock.dto.BatchMovementResponse;
+import com.stockledger.domain.stock.dto.DisposalBatchRequest;
 import com.stockledger.domain.stock.dto.DisposalRequest;
+import com.stockledger.domain.stock.dto.IssueBatchRequest;
 import com.stockledger.domain.stock.dto.IssueRequest;
 import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.domain.stock.dto.OpeningRequest;
+import com.stockledger.domain.stock.dto.ReturnBatchRequest;
 import com.stockledger.domain.stock.dto.ReturnRequest;
 import com.stockledger.domain.stock.dto.ReverseRequest;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +64,30 @@ public class StockMovementController {
                                     @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
                                     @PathVariable Long id, @Valid @RequestBody(required = false) ReverseRequest req) {
         return movementService.reverse(me, key, id, req == null ? new ReverseRequest(null) : req);
+    }
+
+    @PostMapping("/api/issues/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BatchMovementResponse issueBatch(@AuthenticationPrincipal LoginMember me,
+                                            @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                            @Valid @RequestBody IssueBatchRequest req) {
+        return movementService.issueBatch(me, key, req);
+    }
+
+    @PostMapping("/api/disposals/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BatchMovementResponse disposeBatch(@AuthenticationPrincipal LoginMember me,
+                                              @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                              @Valid @RequestBody DisposalBatchRequest req) {
+        return movementService.disposeBatch(me, key, req);
+    }
+
+    @PostMapping("/api/returns/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BatchMovementResponse returnBatch(@AuthenticationPrincipal LoginMember me,
+                                             @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                             @Valid @RequestBody ReturnBatchRequest req) {
+        return movementService.returnBatch(me, key, req);
     }
 
     @PostMapping("/api/disposals")

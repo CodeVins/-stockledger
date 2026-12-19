@@ -44,6 +44,7 @@
 | 2026-12-14 | 배포는 화면까지 다 만든 뒤에. 화면은 "실제로 쓰는" 기준: 직원은 휴대폰(출고·폐기·반품·입고·이동 받기), 사장은 PC(발주·수불부·기준정보). 출고 입구는 홈 버튼과 현재고 줄 두 군데. 업무용이라 큰 글씨·강한 대비·상태는 색+글자 |
 | 2026-12-14 | 로그인 유지: refresh token 대신 요청마다 회원을 DB에서 다시 읽고(비활성 401, 역할은 DB 값) 토큰 수명 7일 (Claude 판단) |
 | 2026-12-14 | 매장 전체 처리 내역 `GET /api/ledger`(OWNER·MANAGER)와 인덱스 `idx_ledger_store_time` 추가(V6): 4-1에서 뺀 인덱스지만 이 경로는 매장 원장 최신순 50건이라 필요. 발주서 목록에 `itemNames` |
+| 2026-12-19 | 배포(4-2)는 미루고 7단계 편의 기능 먼저(포트폴리오 목적). 출고·폐기·고객 반품 일괄 API는 전부 아니면 전무(한 트랜잭션·키 하나·`applyAll` 정렬 잠금), 서버는 중복 품목 400(합치기는 화면이 담을 때). 최근 품목은 서버 조회(30일·8개, Claude 판단). 앱 설치는 manifest만(서비스 워커 없음) |
 | 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
@@ -57,6 +58,8 @@
 - [x] 5단계 화면(React) — 구현 2026-12-14, 백엔드 테스트 320개, 매장 전체 처리 내역(`/activity`)·발주서 품목 이름 추가, 브라우저로 모든 화면 확인(직원: 부분 입고·출고 연타 1회 처리·폐기·이동 요청→출발→도착(손실), 사장: 발주 확정·수불부·품목·안전재고·창고·공급처·직원), main 병합 ([설계](docs/superpowers/specs/2026-12-14-frontend-design.md), [계획](docs/superpowers/plans/2026-12-14-frontend.md))
 
 - [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), main 병합(최종 리뷰: 별도 검토자, 지적 3개 수정) ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
+- [x] 7단계 편의 기능(여러 품목 한 번에 처리·최근 품목·홈 화면 설치) — 구현 2026-12-19, 백엔드 테스트 372개(1개 BENCH 전용 skip), API는 개발 서버 프록시로 확인. **브라우저 화면 확인은 아직**(크롬 확장 미연결) (브랜치 feature/convenience) ([설계](docs/superpowers/specs/2026-12-19-convenience-design.md), [계획](docs/superpowers/plans/2026-12-19-convenience.md))
+- 이어서 할 추천 순서: B1 단위 환산 또는 B2 로트·유통기한 → A4 발주서 인쇄 → A5 현재고 분류 필터·정렬
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -115,9 +118,11 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/issues` (purpose SALE·USAGE) | 전체 | ISSUE (−) |
 | `POST /api/returns` (memo 필수) | 전체 | RETURN_IN (+) |
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
+| `POST /api/issues/batch`·`/disposals/batch`·`/returns/batch` `{warehouseId, purpose·reason·memo, lines:[{itemId,qty}]}` | 전체 | 7단계. 줄 1~100, 한 트랜잭션 전부 아니면 전무, 201 `{lines:[MovementResponse]}`(요청 순서). 중복 품목 400, 가용 부족 409 message에 품목 이름(`InsufficientStockException`의 itemId) |
 | `POST /api/ledger/{id}/reverse` (memo 선택) | OWNER·MANAGER | 원래 유형, 반대 부호, CORRECTION, 1회만 |
 | `GET /api/stocks?warehouseId=&belowSafety=&keyword=` | 전체 | 현재고(잔액 행 기준, 정책 left join) |
 | `GET /api/stocks/{itemId}/ledger?warehouseId=&from=&to=&memberId=` | 전체 | 원장 최신순, 품목·처리자 이름, reversed, 기본 50건 |
+| `GET /api/stocks/recent-items?warehouseId=` | 전체 | 내가 그 창고에서 최근 30일 처리한 활성 품목 최대 8개(`StockRow`), 인덱스 `idx_ledger_store_member_time` |
 | `GET /api/ledger?warehouseId=&from=&to=&memberId=` | OWNER·MANAGER | 매장 전체 최근 처리 내역(같은 쿼리에서 품목 조건만 뺌), 인덱스 `idx_ledger_store_time`(V6) |
 
 **API 요약 (3-1단계 발주)** — 상태: DRAFT → ORDERED → PARTIALLY_RECEIVED → RECEIVED, 부분 입고는 CLOSED로 마감, DRAFT·ORDERED는 CANCELED. 허용 안 된 전이 409 `INVALID_PO_STATUS`, 동시 변경은 `@Version` → 409 `PO_CONFLICT`
@@ -192,7 +197,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **인증 (5단계에서 바꿈)**: `JwtAuthenticationFilter`가 토큰 검증 후 회원을 PK로 다시 읽는다. 비활성이면 401, 역할·매장은 DB 값 → 비활성화·강등이 다음 요청부터 적용. 토큰 수명 `P7D`.
 
-**화면 규칙**: 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
+**화면 규칙**: 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 출고·폐기·반품은 담기 목록(`lib/cart.ts`) + 일괄 API만 쓴다(목록이 비었을 때만 검색이 펼쳐지고, 그 뒤엔 "+ 품목 더 담기" 시트). 앱 아이콘은 `node checks/make-icons.mjs`로 다시 만든다. `tsconfig`의 `allowImportingTsExtensions`는 `npm run check`(node)가 lib 파일끼리 `.ts` 확장자로 가져오게 하려는 것. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
 
 **알려진 한계 (1단계에서 받아들임)**
 - 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).

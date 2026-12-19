@@ -2,6 +2,8 @@ package com.stockledger.domain.stock;
 
 import com.stockledger.domain.stock.strategy.LockStrategyType;
 import com.stockledger.domain.stock.strategy.StockLockStrategy;
+import com.stockledger.global.exception.BusinessException;
+import com.stockledger.global.exception.ErrorCode;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -63,7 +65,15 @@ public class StockService {
 
     private AppliedChange applyOne(StockChange c) {
         ensureBalance(c.storeId(), c.itemId(), c.warehouseId());
-        BalanceSnapshot balance = strategy.apply(c.itemId(), c.warehouseId(), c.delta());
+        BalanceSnapshot balance;
+        try {
+            balance = strategy.apply(c.itemId(), c.warehouseId(), c.delta());
+        } catch (BusinessException e) {
+            if (e.getErrorCode() == ErrorCode.INSUFFICIENT_STOCK) {
+                throw new InsufficientStockException(c.itemId()); // 여러 품목 업무가 어느 품목인지 알 수 있게
+            }
+            throw e;
+        }
         StockLedger ledger = c.writesLedger()
                 ? ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(), c.type(),
                         c.reason(), c.delta().onHand(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),

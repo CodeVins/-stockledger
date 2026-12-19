@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 import { fmtQty, fmtSigned, type Tone } from '../lib/format'
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
@@ -112,7 +112,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 /** 수량 입력: 휴대폰 숫자 키패드, 크게. */
-export function QtyInput(props: InputHTMLAttributes<HTMLInputElement>) {
+export function QtyInput(props: ComponentProps<'input'>) {
   return (
     <input inputMode="decimal" autoComplete="off" {...props}
       className={cx(inputCls, 'text-right text-2xl font-bold tabular-nums', props.className)} />
