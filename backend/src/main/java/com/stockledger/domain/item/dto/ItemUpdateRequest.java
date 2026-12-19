@@ -9,5 +9,6 @@ public record ItemUpdateRequest(
         @Size(min = 1, max = 20) @Pattern(regexp = ".*\\S.*", message = "공백만 입력할 수 없습니다") String unit,
         @Size(max = 50) String category,
         @Size(max = 50) String barcode,
-        Boolean active) {
+        Boolean active,
+        Boolean lotTracked) {
 }

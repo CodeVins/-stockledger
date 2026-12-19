@@ -71,7 +71,14 @@ public enum ErrorCode {
 
     // 멱등성
     IDEMPOTENCY_KEY_REQUIRED(HttpStatus.BAD_REQUEST, "Idempotency-Key 헤더(1~100자)가 필요합니다."),
-    IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다.");
+    IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_ENTITY, "같은 Idempotency-Key로 다른 요청을 보냈습니다."),
+
+    // 8단계 로트·유통기한
+    LOT_NOT_FOUND(HttpStatus.NOT_FOUND, "로트를 찾을 수 없습니다."),
+    EXPIRY_REQUIRED(HttpStatus.BAD_REQUEST, "유통기한 관리 품목은 유통기한이 필요합니다."),
+    EXPIRED_STOCK_ONLY(HttpStatus.CONFLICT, "유통기한 지난 재고만 있습니다. 폐기해 주세요."),
+    LOT_NOT_SUPPORTED(HttpStatus.CONFLICT, "유통기한 관리 품목은 아직 이 기능을 쓸 수 없습니다."),
+    LOT_TRACKING_LOCKED(HttpStatus.CONFLICT, "재고가 남아 있어 유통기한 관리를 바꿀 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;

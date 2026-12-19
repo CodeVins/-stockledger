@@ -42,6 +42,10 @@ public class Item extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** 유통기한 관리 품목이면 재고를 (창고, 유통기한) 로트로 나눠 기록한다. 재고가 0일 때만 바꿀 수 있다. */
+    @Column(nullable = false)
+    private boolean lotTracked;
+
     public Item(Long storeId, String sku, String name, String unit, String category, String barcode) {
         this.storeId = storeId;
         this.sku = sku;
@@ -49,6 +53,16 @@ public class Item extends BaseTimeEntity {
         this.unit = unit;
         this.category = category;
         this.barcode = barcode;
+    }
+
+    public Item(Long storeId, String sku, String name, String unit, String category, String barcode,
+                boolean lotTracked) {
+        this(storeId, sku, name, unit, category, barcode);
+        this.lotTracked = lotTracked;
+    }
+
+    public void changeLotTracked(boolean lotTracked) {
+        this.lotTracked = lotTracked;
     }
 
     /** null인 값은 그대로 둔다. 바코드는 빈 문자열이면 지운다. */

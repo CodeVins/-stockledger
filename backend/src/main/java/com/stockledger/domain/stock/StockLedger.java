@@ -54,6 +54,9 @@ public class StockLedger {
     /** 정정 행이면 되돌린 원래 행의 id. */
     private Long reversalOf;
 
+    /** 유통기한 관리 품목이면 이 행이 바꾼 로트. */
+    private Long lotId;
+
     @Column(nullable = false)
     private Instant occurredAt;
 
@@ -68,7 +71,8 @@ public class StockLedger {
 
     public StockLedger(Long storeId, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
                        BigDecimal qty, Long reversalOf, Instant occurredAt, Long createdBy, String memo,
-                       String refType, Long refId) {
+                       String refType, Long refId, Long lotId) {
+        this.lotId = lotId;
         this.storeId = storeId;
         this.itemId = itemId;
         this.warehouseId = warehouseId;

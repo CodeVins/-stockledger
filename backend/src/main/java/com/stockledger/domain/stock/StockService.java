@@ -77,7 +77,7 @@ public class StockService {
         StockLedger ledger = c.writesLedger()
                 ? ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(), c.type(),
                         c.reason(), c.delta().onHand(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),
-                        c.refType(), c.refId()))
+                        c.refType(), c.refId(), null))
                 : null;
         return new AppliedChange(ledger, balance);
     }
