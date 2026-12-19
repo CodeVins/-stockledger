@@ -55,11 +55,11 @@ export function ItemsPage() {
   const q = useDebounced(keyword)
   const { rows, loading, error, hasMore, more, reload } = usePaged<Item>('/items', { keyword: q, active: showInactive ? undefined : true })
   const [adding, setAdding] = useState(false)
-  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '', barcode: '' })
+  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '', barcode: '', lotTracked: false })
 
   return (
     <>
-      <PageTitle actions={<><Link to="/items/import"><Button variant="neutral">CSV로 등록</Button></Link><Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '' }); setAdding(true) }}>+ 품목 추가</Button></>}>품목</PageTitle>
+      <PageTitle actions={<><Link to="/items/import"><Button variant="neutral">CSV로 등록</Button></Link><Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '', lotTracked: false }); setAdding(true) }}>+ 품목 추가</Button></>}>품목</PageTitle>
       <Card className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
         <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
         <label className="flex min-h-12 items-center gap-2 font-bold">
@@ -92,6 +92,7 @@ export function ItemsPage() {
           <Field label="단위" hint="예: kg, 개, 팩, 박스"><Input required maxLength={20} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
           <Field label="분류 (선택)"><Input maxLength={50} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
           <BarcodeField value={f.barcode} onChange={(barcode) => setF({ ...f, barcode })} />
+          <LotToggle value={f.lotTracked} onChange={(lotTracked) => setF({ ...f, lotTracked })} />
         </FormSheet>
       )}
     </>
@@ -105,7 +106,7 @@ export function ItemDetailPage() {
   const { data: item, error, setData } = useApi<Item>(`/items/${id}`)
   const { data: policies, reload: reloadPolicies } = useApi<StockPolicy[]>(`/items/${id}/policies`)
   const { data: suppliers } = useApi<Supplier[]>('/suppliers', { active: true })
-  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; barcode: string; active: boolean }>()
+  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; barcode: string; active: boolean; lotTracked: boolean }>()
   const [pol, setPol] = useState<{ warehouse: Warehouse; supplierId: string; safetyStock: string; reorderQty: string }>()
 
   if (error) return <Notice kind="error">{error}</Notice>
@@ -122,9 +123,10 @@ export function ItemDetailPage() {
           <dt className="font-bold">단위</dt><dd>{item.unit}</dd>
           <dt className="font-bold">분류</dt><dd>{item.category ?? '-'}</dd>
           <dt className="font-bold">바코드</dt><dd>{item.barcode ?? '-'}</dd>
+          <dt className="font-bold">유통기한</dt><dd>{item.lotTracked ? '관리함' : '관리 안 함'}</dd>
         </dl>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', barcode: item.barcode ?? '', active: item.active })}>품목 수정</Button>
+          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', barcode: item.barcode ?? '', active: item.active, lotTracked: item.lotTracked })}>품목 수정</Button>
           <Link to={`/stocks/${item.id}/ledger`}><Button variant="neutral">기록(원장) 보기</Button></Link>
         </div>
       </Card>
@@ -160,6 +162,8 @@ export function ItemDetailPage() {
           <Field label="단위"><Input maxLength={20} value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></Field>
           <Field label="분류"><Input maxLength={50} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} /></Field>
           <BarcodeField value={edit.barcode} onChange={(barcode) => setEdit({ ...edit, barcode })} />
+          <LotToggle value={edit.lotTracked} onChange={(lotTracked) => setEdit({ ...edit, lotTracked })}
+            hint="재고가 0일 때만 바꿀 수 있습니다(실재고·이동 대기·이동 중 모두 0)" />
           <ActiveToggle value={edit.active} onChange={(active) => setEdit({ ...edit, active })} />
         </FormSheet>
       )}
@@ -342,4 +346,16 @@ function SuggestCell({ itemId, warehouseId, supplierId, unit }: { itemId: number
   return s.suggestedQty == null
     ? <span className="text-slate-600" title={text}>기록 부족</span>
     : <span className="font-bold tabular-nums text-blue-900" title={text}>{fmtQty(s.suggestedQty)} {unit}</span>
+}
+
+/** 유통기한 관리 켜기. 켜면 입고·반품 때 날짜를 받고 출고는 빠른 날짜부터, 지난 재고는 출고되지 않는다. */
+function LotToggle({ value, onChange, hint }: { value: boolean; onChange: (v: boolean) => void; hint?: string }) {
+  return (
+    <Field label="유통기한 관리" hint={hint ?? '켜면 입고·반품 때 날짜를 받고, 출고는 날짜 빠른 것부터 나갑니다. 날짜 지난 재고는 출고되지 않습니다'}>
+      <label className="flex min-h-12 items-center gap-2 font-bold">
+        <input type="checkbox" className="size-6" checked={value} onChange={(e) => onChange(e.target.checked)} />
+        유통기한 관리함
+      </label>
+    </Field>
+  )
 }

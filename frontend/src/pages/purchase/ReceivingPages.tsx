@@ -49,6 +49,8 @@ export function ReceiptPage() {
   const navigate = useNavigate()
   const { data: po, error } = useApi<PoDetail>(`/purchase-orders/${id}`)
   const [qty, setQty] = useState<Record<number, string>>({})
+  const [extra, setExtraState] = useState<Record<number, string[]>>({})
+  const [dates, setDates] = useState<Record<number, string[]>>({})
   const [memo, setMemo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string>()
@@ -60,9 +62,30 @@ export function ReceiptPage() {
 
   const open = po.lines.filter((l) => l.remaining > 0)
   const valueOf = (lineId: number, remaining: number) => qty[lineId] ?? String(remaining)
-  const parsed = open.map((l) => ({ l, v: valueOf(l.lineId, l.remaining), n: parseQty(valueOf(l.lineId, l.remaining), true) }))
-  const invalid = parsed.some((p) => p.n == null || p.n > p.l.remaining)
+  // 유통기한 관리 품목: 날짜별로 나눠 받는다(같은 줄을 날짜마다 한 번씩 보냄). 첫 칸은 위 수량 칸
+  const extraOf = (lineId: number) => extra[lineId] ?? []
+  const datesOf = (lineId: number) => dates[lineId] ?? ['']
+  const parsed = open.map((l) => {
+    const v = valueOf(l.lineId, l.remaining)
+    const parts = l.lotTracked
+      ? [v, ...extraOf(l.lineId)].map((q, i) => ({ n: parseQty(q, true), date: datesOf(l.lineId)[i] ?? '' }))
+      : [{ n: parseQty(v, true), date: '' }]
+    const n = parts.some((p) => p.n == null) ? null : parts.reduce((s, p) => s + (p.n as number), 0)
+    const noDate = l.lotTracked && parts.some((p) => (p.n ?? 0) > 0 && !p.date)
+    return { l, v, n, parts, noDate }
+  })
+  const invalid = parsed.some((p) => p.n == null || p.n > p.l.remaining || p.noDate)
   const send = parsed.filter((p) => p.n != null && p.n > 0)
+  const setDate = (lineId: number, i: number, d: string) => {
+    const next = [...datesOf(lineId)]
+    next[i] = d
+    setDates({ ...dates, [lineId]: next })
+  }
+  const setExtra = (lineId: number, i: number, q: string) => {
+    const next = [...extraOf(lineId)]
+    next[i] = q
+    setExtraState({ ...extra, [lineId]: next })
+  }
 
   if (done) {
     return (
@@ -85,7 +108,9 @@ export function ReceiptPage() {
     setErr(undefined)
     try {
       await post(`/purchase-orders/${id}/receipts`, {
-        lines: send.map((p) => ({ lineId: p.l.lineId, qty: p.n })), memo: memo.trim() || null,
+        lines: send.flatMap((p) => p.parts.filter((x) => (x.n ?? 0) > 0)
+          .map((x) => ({ lineId: p.l.lineId, qty: x.n, ...(p.l.lotTracked && { expiresOn: x.date }) }))),
+        memo: memo.trim() || null,
       })
       setDone(`입고 완료 · ${po.supplierName} ${send.length}개 품목 (${po.warehouseName})`)
     } catch (e) {
@@ -102,14 +127,34 @@ export function ReceiptPage() {
       {err && <Notice kind="error" onClose={() => setErr(undefined)}>{err}</Notice>}
       <p className="mb-2 font-bold">실제로 받은 수량을 확인해 주세요. 안 온 품목은 0으로.</p>
       <ul className="mb-4 grid gap-2">
-        {parsed.map(({ l, v, n }) => (
+        {parsed.map(({ l, v, n, noDate }) => (
           <li key={l.lineId}>
             <Card className="p-3">
               <div className="mb-2 flex items-start justify-between gap-2">
                 <div><div className="text-lg font-extrabold">{l.itemName}</div><div className="text-sm text-slate-700">{l.sku}</div></div>
                 <div className="text-right">남은 주문<br /><Qty value={l.remaining} className="text-xl" /></div>
               </div>
-              <QtyInput value={v} aria-label={`${l.itemName} 받은 수량`} onChange={(e) => setQty({ ...qty, [l.lineId]: e.target.value })} />
+              <div className="flex gap-2">
+                <QtyInput value={v} aria-label={`${l.itemName} 받은 수량`} onChange={(e) => setQty({ ...qty, [l.lineId]: e.target.value })} />
+                {l.lotTracked && (
+                  <Input type="date" value={datesOf(l.lineId)[0]} aria-label={`${l.itemName} 유통기한`}
+                    onChange={(e) => setDate(l.lineId, 0, e.target.value)} />
+                )}
+              </div>
+              {l.lotTracked && extraOf(l.lineId).map((q, i) => (
+                <div key={i} className="mt-2 flex gap-2">
+                  <QtyInput value={q} placeholder="0" aria-label={`${l.itemName} 받은 수량 ${i + 2}`}
+                    onChange={(e) => setExtra(l.lineId, i, e.target.value)} />
+                  <Input type="date" value={datesOf(l.lineId)[i + 1] ?? ''} aria-label={`${l.itemName} 유통기한 ${i + 2}`}
+                    onChange={(e) => setDate(l.lineId, i + 1, e.target.value)} />
+                </div>
+              ))}
+              {l.lotTracked && (
+                <Button variant="neutral" className="mt-2" onClick={() => setExtraState({ ...extra, [l.lineId]: [...extraOf(l.lineId), ''] })}>
+                  + 날짜 하나 더
+                </Button>
+              )}
+              {noDate && <p className="mt-1 font-bold text-red-700">유통기한을 골라 주세요.</p>}
               {n == null && <p className="mt-1 font-bold text-red-700">0 이상 숫자를 입력해 주세요.</p>}
               {n != null && n > l.remaining && <p className="mt-1 font-bold text-red-700">남은 주문({fmtQty(l.remaining)})보다 많습니다.</p>}
               {n != null && n > 0 && n < l.remaining && <p className="mt-1 font-bold text-amber-800">일부만 입고 · {fmtQty(l.remaining - n)} 남음</p>}

@@ -106,3 +106,27 @@ export function countInputAction(value: string, saved: number | undefined): Coun
   if (qty == null) return { kind: 'invalid' }
   return qty === saved ? { kind: 'skip' } : { kind: 'save', qty }
 }
+
+/** 오늘(KST) yyyy-MM-dd. 유통기한 비교의 기준(서버와 같은 날짜). */
+export function todayKst(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+}
+
+export const SOON_DAYS = 3
+
+const dayNo = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000
+
+/** 서버(LotQueryService)와 같은 경계: 오늘 이전 지남, 오늘~3일 뒤 임박. */
+export function expiryStatus(expiresOn: string, today: string): 'EXPIRED' | 'SOON' | 'OK' {
+  const left = dayNo(expiresOn) - dayNo(today)
+  return left < 0 ? 'EXPIRED' : left <= SOON_DAYS ? 'SOON' : 'OK'
+}
+
+/** "지남 12/18", "D-2 12/21", "12/30". */
+export function expiryLabel(expiresOn: string, today: string): string {
+  const s = expiryStatus(expiresOn, today)
+  const md = fmtDate(expiresOn)
+  return s === 'EXPIRED' ? `지남 ${md}` : s === 'SOON' ? `D-${dayNo(expiresOn) - dayNo(today)} ${md}` : md
+}
+
+export const expiryTone = { EXPIRED: 'danger', SOON: 'warn', OK: 'muted' } as const satisfies Record<string, Tone>

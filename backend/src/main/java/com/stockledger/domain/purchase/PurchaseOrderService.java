@@ -132,7 +132,8 @@ public class PurchaseOrderService {
         List<PurchaseOrderDetail.Line> lines = po.getLines().stream().map(l -> {
             Item item = items.get(l.getItemId());
             return new PurchaseOrderDetail.Line(l.getId(), l.getItemId(), item.getSku(), item.getName(),
-                    l.getOrderedQty(), l.getReceivedQty(), l.getReturnedQty(), l.remaining(), l.getUnitPrice());
+                    l.getOrderedQty(), l.getReceivedQty(), l.getReturnedQty(), l.remaining(), l.getUnitPrice(),
+                    item.isLotTracked());
         }).toList();
 
         List<Receipt> receipts = po.getId() == null ? List.of() : receiptRepository.findByPoIdOrderByIdAsc(po.getId());

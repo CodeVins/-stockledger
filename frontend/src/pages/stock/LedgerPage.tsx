@@ -4,7 +4,7 @@ import { useSession } from '../../auth/Session'
 import { Sheet } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, Select, Table } from '../../components/ui'
 import { errorMessage, useApi, useKeyedPost, usePaged } from '../../lib/api'
-import { fmtDateTime, ledgerTypeLabel, reasonLabel } from '../../lib/format'
+import { fmtDate, fmtDateTime, ledgerTypeLabel, reasonLabel } from '../../lib/format'
 import type { Item, LedgerRow, Member } from '../../lib/types'
 
 /** 발주·이동·실사 문서에서 생긴 기록은 서버가 정정을 막는다(문서에서 처리). */
@@ -100,6 +100,7 @@ export default function LedgerPage() {
                   </div>
                   <div className="mt-1 text-sm text-slate-700">
                     {fmtDateTime(r.occurredAt)} · {r.warehouseName} · {r.createdByName ?? '자동'}
+                    {r.expiresOn && <> · 유통 {fmtDate(r.expiresOn)}</>}
                   </div>
                   {r.memo && <div className="mt-1">{r.memo}</div>}
                   {isManager && canReverse(r) && (
@@ -110,7 +111,7 @@ export default function LedgerPage() {
             ))}
           </ul>
           <div className="hidden md:block">
-            <Table head={['시각', ...(storeWide ? ['품목'] : []), '창고', '유형', '수량', '처리자', '메모', '']}>
+            <Table head={['시각', ...(storeWide ? ['품목'] : []), '창고', '유형', '수량', '유통기한', '처리자', '메모', '']}>
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="whitespace-nowrap">{fmtDateTime(r.occurredAt)}</td>
@@ -118,6 +119,7 @@ export default function LedgerPage() {
                   <td>{r.warehouseName}</td>
                   <td><TypeCell r={r} /></td>
                   <td className="text-right text-lg"><Qty value={r.qty} unit={r.unit} signed /></td>
+                  <td>{r.expiresOn ? fmtDate(r.expiresOn) : ''}</td>
                   <td>{r.createdByName ?? '자동'}</td>
                   <td>{r.memo}</td>
                   <td>{isManager && canReverse(r) && <Button variant="neutral" onClick={() => setTarget(r)}>정정</Button>}</td>

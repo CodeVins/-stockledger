@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, itemsLabel, parseQty, suggestionText } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, itemsLabel, parseQty, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -67,5 +67,27 @@ assert.equal(lineError({ ...one[0], qty: '6' }, false), undefined)
 
 // 보낼 줄: 쉼표 허용
 assert.deepEqual(toBatchLines([{ ...one[0], qty: '1,200' }]), [{ itemId: 1, qty: 1200 }])
+
+
+// 유통기한: 서버와 같은 경계(지남 = 오늘 이전, 임박 = 오늘~3일 뒤)
+const today = '2026-12-19'
+assert.equal(expiryStatus('2026-12-18', today), 'EXPIRED')
+assert.equal(expiryStatus('2026-12-19', today), 'SOON')
+assert.equal(expiryStatus('2026-12-22', today), 'SOON')
+assert.equal(expiryStatus('2026-12-23', today), 'OK')
+assert.equal(expiryStatus('2027-01-01', '2026-12-31'), 'SOON')
+assert.equal(expiryLabel('2026-12-18', today), '지남 12/18')
+assert.equal(expiryLabel('2026-12-21', today), 'D-2 12/21')
+assert.equal(expiryLabel('2026-12-19', today), 'D-0 12/19')
+assert.equal(expiryLabel('2026-12-30', today), '12/30')
+assert.match(todayKst(), /^\d{4}-\d{2}-\d{2}$/)
+
+// 관리 품목 반품은 날짜가 있어야
+const tracked = { ...one[0], lotTracked: true, qty: '1' }
+assert.match(lineError(tracked, false) ?? '', /유통기한/)
+assert.equal(lineError({ ...tracked, expiresOn: '2027-01-01' }, false), undefined)
+assert.equal(lineError(tracked, true), undefined) // 출고·폐기는 날짜를 안 받는다
+assert.deepEqual(toBatchLines([{ ...tracked, expiresOn: '2027-01-01' }]), [{ itemId: 1, qty: 1, expiresOn: '2027-01-01' }])
+assert.deepEqual(toBatchLines([{ ...tracked, lotId: 7 }]), [{ itemId: 1, qty: 1, lotId: 7 }])
 
 console.log('lib checks ok')

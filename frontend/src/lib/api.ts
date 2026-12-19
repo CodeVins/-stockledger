@@ -117,3 +117,8 @@ export function usePaged<T>(url: string | null, params: Record<string, unknown>,
 function clean(p: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v !== null && v !== undefined))
 }
+
+/** 서버의 {code}. 특정 오류에 안내 링크를 붙일 때. */
+export function errorCode(e: unknown): string | undefined {
+  return axios.isAxiosError(e) ? (e.response?.data as { code?: string } | undefined)?.code : undefined
+}

@@ -2,8 +2,9 @@ import { Link } from 'react-router-dom'
 import { useSession } from '../auth/Session'
 import { Badge, Card, Notice, Qty, cx } from '../components/ui'
 import { useApi } from '../lib/api'
-import { fmtDateTime, itemsLabel, ledgerTypeLabel, poStatus, reasonLabel } from '../lib/format'
-import type { LedgerRow, Page, PoSummary, StockRow, TransferSummary } from '../lib/types'
+import { expiryLabel, expiryTone, fmtDateTime, itemsLabel, ledgerTypeLabel, poStatus, reasonLabel, todayKst } from '../lib/format'
+import type { Picked } from '../lib/cart'
+import type { ExpiringLot, LedgerRow, Page, PoSummary, StockRow, TransferSummary } from '../lib/types'
 
 function ActionButton({ to, label, sub, color, count }: { to: string; label: string; sub: string; color: string; count?: number }) {
   return (
@@ -37,6 +38,8 @@ export default function HomePage() {
   const ordered = useApi<Page<PoSummary>>(isManager ? '/purchase-orders' : null, { status: 'ORDERED', size: 1 })
   const partial = useApi<Page<PoSummary>>(isManager ? '/purchase-orders' : null, { status: 'PARTIALLY_RECEIVED', size: 1 })
   const recent = useApi<Page<LedgerRow>>(isManager ? '/ledger' : null, { size: 10 })
+  const expiring = useApi<ExpiringLot[]>(current ? '/lots/expiring' : null, { warehouseId: isManager ? undefined : current?.id })
+  const today = todayKst()
   const belowCount = below.data?.totalElements ?? 0
   const expected = ordered.data && partial.data ? ordered.data.totalElements + partial.data.totalElements : undefined
 
@@ -67,6 +70,39 @@ export default function HomePage() {
           count={arriving.data?.totalElements} />
         <ActionButton to="/stocks" label="재고 보기" sub="현재고 · 기록" color="bg-slate-700 border-slate-800" />
       </div>
+
+      {!!expiring.data?.length && (
+        <Card className="mb-6">
+          <h2 className="mb-2 text-lg font-extrabold">유통기한 지남 · 임박 {isManager ? '(모든 창고)' : `(${current.name})`}</h2>
+          <ul className="divide-y divide-slate-200">
+            {expiring.data.map((t) => {
+              const body = (
+                <>
+                  <span>
+                    <span className="font-bold">{t.itemName}</span>{' '}
+                    <Badge tone={expiryTone[t.status]}>{expiryLabel(t.expiresOn, today)}</Badge>
+                    {isManager && <span className="block text-sm text-slate-700">{t.warehouseName}</span>}
+                  </span>
+                  <Qty value={t.onHand} unit={t.unit} className="text-lg" />
+                </>
+              )
+              const cls = 'flex min-h-12 items-center justify-between gap-3 py-2'
+              // 폐기는 작업 창고에서만 처리한다 → 다른 창고 로트는 글자로만
+              return (
+                <li key={t.lotId}>
+                  {t.warehouseId === current.id ? (
+                    <Link to="/move/disposal" className={cls} state={{ picked: {
+                      itemId: t.itemId, name: t.itemName, sku: t.sku, unit: t.unit, warehouseId: t.warehouseId,
+                      lotTracked: true, lotId: t.lotId,
+                    } satisfies Picked }}>{body}</Link>
+                  ) : <div className={cls}>{body}</div>}
+                </li>
+              )
+            })}
+          </ul>
+          <p className="mt-2 text-sm text-slate-700">누르면 그 날짜로 폐기 화면이 열립니다(작업 창고 것만).</p>
+        </Card>
+      )}
 
       {isManager && (
         <>

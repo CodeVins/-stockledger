@@ -76,6 +76,12 @@ class ReceiptLotIntegrationTest {
     }
 
     @Test
+    void 발주서_줄에_관리_여부() throws Exception {
+        JsonNode po = com.stockledger.support.TestFixtures.getJson(mvc, owner.token(), "/api/purchase-orders/" + poId, 200);
+        assertThat(po.get("lines").get(0).get("lotTracked").asBoolean()).isTrue();
+    }
+
+    @Test
     void 관리_품목_입고_날짜_없으면_400() throws Exception {
         JsonNode res = receive(List.of(Map.of("lineId", line, "qty", 6)), 400);
         assertThat(res.get("code").asText()).isEqualTo("EXPIRY_REQUIRED");

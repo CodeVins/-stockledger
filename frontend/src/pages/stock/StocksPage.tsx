@@ -4,6 +4,7 @@ import { useSession } from '../../auth/Session'
 import { Sheet, useDebounced } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Input, Loading, Notice, PageTitle, Qty, Select, Table } from '../../components/ui'
 import { usePaged } from '../../lib/api'
+import { expiryLabel, expiryStatus, expiryTone, todayKst } from '../../lib/format'
 import type { StockRow } from '../../lib/types'
 import type { Picked } from './MovementPage'
 
@@ -27,7 +28,10 @@ export default function StocksPage() {
     { warehouseId, keyword: q, belowSafety: below || undefined })
 
   const go = (path: string, r: StockRow) => {
-    const picked: Picked = { itemId: r.itemId, name: r.itemName, sku: r.sku, unit: r.unit, warehouseId: r.warehouseId, available: r.available }
+    const picked: Picked = {
+      itemId: r.itemId, name: r.itemName, sku: r.sku, unit: r.unit, warehouseId: r.warehouseId, available: r.available,
+      lotTracked: r.lotTracked, nextExpiresOn: r.nextExpiresOn, expiredQty: r.expiredQty,
+    }
     if (r.warehouseId !== current?.id) setCurrent(r.warehouseId) // 고른 줄의 창고로 작업 창고를 맞춘다
     navigate(path, { state: { picked } })
   }
@@ -68,7 +72,7 @@ export default function StocksPage() {
                       <div className="text-lg font-extrabold">{r.itemName}</div>
                       <div className="text-sm text-slate-700">{r.sku} · {r.warehouseName}</div>
                     </div>
-                    <StockState r={r} />
+                    <div className="flex flex-col items-end gap-1"><StockState r={r} /><ExpiryBadge r={r} /></div>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                     <span>가용 <Qty value={r.available} unit={r.unit} className="text-2xl" /></span>
@@ -93,7 +97,7 @@ export default function StocksPage() {
                   <td className="text-right text-lg"><Qty value={r.available} unit={r.unit} /></td>
                   <td className="text-right"><Qty value={r.inTransit} /></td>
                   <td className="text-right">{r.safetyStock == null ? '-' : <Qty value={r.safetyStock} />}</td>
-                  <td><StockState r={r} /></td>
+                  <td><div className="flex flex-wrap gap-1"><StockState r={r} /><ExpiryBadge r={r} /></div></td>
                   <td><Button variant="neutral" onClick={() => setSheet(r)}>처리</Button></td>
                 </tr>
               ))}
@@ -121,4 +125,14 @@ export default function StocksPage() {
       )}
     </>
   )
+}
+
+/** 유통기한 관리 품목의 가장 빠른 날짜. 임박·지남만 색, 그 밖은 날짜 글자. */
+function ExpiryBadge({ r }: { r: StockRow }) {
+  if (!r.lotTracked || !r.nextExpiresOn) return null
+  const today = todayKst()
+  const s = expiryStatus(r.nextExpiresOn, today)
+  return s === 'OK'
+    ? <span className="text-sm text-slate-700">유통 {expiryLabel(r.nextExpiresOn, today)}</span>
+    : <Badge tone={expiryTone[s]}>{expiryLabel(r.nextExpiresOn, today)}</Badge>
 }

@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { ItemPicker, Sheet, StockPicker } from '../../components/Pickers'
-import { Button, Card, Choice, Field, Input, Notice, PageTitle, Qty, QtyInput } from '../../components/ui'
-import { errorMessage, useApi, useKeyedPost } from '../../lib/api'
+import { Badge, Button, Card, Choice, Field, Input, Notice, PageTitle, Qty, QtyInput, Select } from '../../components/ui'
+import { errorCode, errorMessage, useApi, useKeyedPost } from '../../lib/api'
 import { addLine, lineError, toBatchLines, type CartLine, type Picked } from '../../lib/cart'
-import { fmtQty, parseQty } from '../../lib/format'
-import type { BatchMovementResponse, StockRow } from '../../lib/types'
+import { expiryLabel, expiryStatus, expiryTone, fmtQty, parseQty, todayKst } from '../../lib/format'
+import type { BatchMovementResponse, LotRow, StockRow } from '../../lib/types'
 
 export type { Picked }
 export type MovementKind = 'issue' | 'disposal' | 'return'
@@ -36,6 +36,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
   const [memo, setMemo] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [expiredOnly, setExpiredOnly] = useState(false)
   const [done, setDone] = useState<{ text: string; rows: string[] }>()
   const post = useKeyedPost()
   const recent = useApi<StockRow[]>(current ? '/stocks/recent-items' : null, { warehouseId: current?.id })
@@ -62,9 +63,13 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
     setAdding(false)
     setDone(undefined)
   }
-  const fromRow = (r: StockRow): Picked =>
-    ({ itemId: r.itemId, name: r.itemName, sku: r.sku, unit: r.unit, warehouseId: r.warehouseId, available: r.available })
-  const setQty = (itemId: number, qty: string) => setLines((ls) => ls.map((l) => (l.itemId === itemId ? { ...l, qty } : l)))
+  const fromRow = (r: StockRow): Picked => ({
+    itemId: r.itemId, name: r.itemName, sku: r.sku, unit: r.unit, warehouseId: r.warehouseId, available: r.available,
+    lotTracked: r.lotTracked, nextExpiresOn: r.nextExpiresOn, expiredQty: r.expiredQty,
+  })
+  const patch = (itemId: number, p: Partial<CartLine>) => setLines((ls) => ls.map((l) => (l.itemId === itemId ? { ...l, ...p } : l)))
+  const setQty = (itemId: number, qty: string) => patch(itemId, { qty })
+  const today = todayKst()
   const remove = (itemId: number) => setLines((ls) => ls.filter((l) => l.itemId !== itemId))
 
   const memoRequired = kind === 'return' || (kind === 'disposal' && reason === 'OTHER')
@@ -89,6 +94,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
       recent.reload()
     } catch (err) {
       setError(errorMessage(err))
+      setExpiredOnly(errorCode(err) === 'EXPIRED_STOCK_ONLY')
     } finally {
       setBusy(false)
     }
@@ -100,7 +106,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
 
   const picker = cfg.fromStock
     ? <StockPicker warehouseId={current.id} onPick={(r) => pick(fromRow(r))} />
-    : <ItemPicker onPick={(r) => pick({ itemId: r.id, name: r.name, sku: r.sku, unit: r.unit })} />
+    : <ItemPicker onPick={(r) => pick({ itemId: r.id, name: r.name, sku: r.sku, unit: r.unit, lotTracked: r.lotTracked })} />
 
   return (
     <div className="mx-auto max-w-xl">
@@ -111,7 +117,12 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
           <ul className="mt-1 text-base font-semibold">{done.rows.map((t) => <li key={t}>{t}</li>)}</ul>
         </Notice>
       )}
-      {error && <Notice kind="error" onClose={() => setError(undefined)}>{error}</Notice>}
+      {error && (
+        <Notice kind="error" onClose={() => setError(undefined)}>
+          {error}
+          {expiredOnly && <> <Link to="/move/disposal" className="underline">지난 재고 폐기하러 가기</Link></>}
+        </Notice>
+      )}
 
       {!!recent.data?.length && (
         <div className="mb-4">
@@ -161,6 +172,24 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
                       <span className="w-6 font-bold">{l.unit}</span>
                       <Button variant="neutral" aria-label={`${l.name} 빼기`} onClick={() => remove(l.itemId)}>✕</Button>
                     </div>
+                    {l.lotTracked && kind === 'issue' && l.nextExpiresOn && (
+                      <p className="mt-1 text-sm font-semibold text-slate-700">
+                        유통기한 빠른 순으로 나갑니다
+                        {!!l.expiredQty && <> · 출고 안 되는 지난 재고 <Qty value={l.expiredQty} unit={l.unit} /></>}
+                      </p>
+                    )}
+                    {l.lotTracked && kind === 'disposal' && current && (
+                      <LotSelect itemId={l.itemId} warehouseId={current.id} unit={l.unit} today={today}
+                        value={l.lotId} onChange={(lotId) => patch(l.itemId, { lotId })} />
+                    )}
+                    {l.lotTracked && kind === 'return' && (
+                      <div className="mt-2">
+                        <Field label="유통기한">
+                          <Input type="date" value={l.expiresOn ?? ''} aria-label={`${l.name} 유통기한`}
+                            onChange={(e) => patch(l.itemId, { expiresOn: e.target.value || undefined })} />
+                        </Field>
+                      </div>
+                    )}
                     {err && <p className="mt-1 font-bold text-red-700">⚠ {err}</p>}
                   </li>
                 )
@@ -198,6 +227,26 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
       <p className="mt-6 text-center">
         <Link to="/" className="font-bold text-blue-800 underline">홈으로</Link>
       </p>
+    </div>
+  )
+}
+
+/** 폐기할 로트 고르기. 기본은 자동(유통기한 빠른 순, 지난 로트 포함). */
+function LotSelect({ itemId, warehouseId, unit, today, value, onChange }: {
+  itemId: number; warehouseId: number; unit: string; today: string; value?: number; onChange: (lotId?: number) => void
+}) {
+  const lots = useApi<LotRow[]>(`/stocks/${itemId}/lots`, { warehouseId })
+  const picked = lots.data?.find((t) => t.lotId === value)
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <Select value={value ?? ''} aria-label="폐기할 유통기한"
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
+        <option value="">자동: 유통기한 빠른 순</option>
+        {lots.data?.map((t) => (
+          <option key={t.lotId} value={t.lotId}>{expiryLabel(t.expiresOn, today)} · {fmtQty(t.onHand)}{unit}</option>
+        ))}
+      </Select>
+      {picked && <Badge tone={expiryTone[expiryStatus(picked.expiresOn, today)]}>{expiryLabel(picked.expiresOn, today)}</Badge>}
     </div>
   )
 }

@@ -13,7 +13,9 @@ public record PurchaseOrderDetail(Long id, PurchaseOrderStatus status, boolean a
                                   List<Line> lines, List<ReceiptView> receipts) {
 
     public record Line(Long lineId, Long itemId, String sku, String itemName, BigDecimal orderedQty,
-                       BigDecimal receivedQty, BigDecimal returnedQty, BigDecimal remaining, BigDecimal unitPrice) {
+                       BigDecimal receivedQty, BigDecimal returnedQty, BigDecimal remaining, BigDecimal unitPrice,
+                       /** 유통기한 관리 품목이면 입고 때 날짜 필수. */
+                       boolean lotTracked) {
     }
 
     public record ReceiptView(Long receiptId, Instant receivedAt, String createdByName, String memo,

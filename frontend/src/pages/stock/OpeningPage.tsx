@@ -12,6 +12,7 @@ export default function OpeningPage() {
   const [item, setItem] = useState<Item>()
   const [qty, setQty] = useState('')
   const [memo, setMemo] = useState('')
+  const [expiresOn, setExpiresOn] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string }>()
   const post = useKeyedPost()
@@ -19,14 +20,16 @@ export default function OpeningPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!item || !current || n == null) return
+    if (!item || !current || n == null || (item.lotTracked && !expiresOn)) return
     setBusy(true)
     try {
-      await post<MovementResponse>('/stocks/opening', { itemId: item.id, warehouseId: current.id, qty: n, memo: memo.trim() || null })
+      await post<MovementResponse>('/stocks/opening', { itemId: item.id, warehouseId: current.id, qty: n, memo: memo.trim() || null,
+        ...(item.lotTracked && { expiresOn }) })
       setMsg({ kind: 'success', text: `등록 완료 · ${item.name} ${fmtQty(n)}${item.unit} (${current.name})` })
       setItem(undefined)
       setQty('')
       setMemo('')
+      setExpiresOn('')
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) })
     } finally {
@@ -49,9 +52,14 @@ export default function OpeningPage() {
               <Button variant="neutral" onClick={() => setItem(undefined)}>다른 품목</Button>
             </div>
             <Field label={`수량 (${item.unit})`}><QtyInput value={qty} onChange={(e) => setQty(e.target.value)} autoFocus /></Field>
+            {item.lotTracked && (
+              <Field label="유통기한 (필수)" hint="초기 재고는 한 번만 넣으므로 날짜가 섞여 있으면 가장 빠른 날짜로 넣으세요">
+                <Input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+              </Field>
+            )}
             <Field label="메모 (선택)"><Input value={memo} maxLength={200} onChange={(e) => setMemo(e.target.value)} /></Field>
           </Card>
-          <Button type="submit" size="lg" className="w-full" disabled={busy || n == null || !current}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy || n == null || !current || (item.lotTracked && !expiresOn)}>
             {busy ? '처리 중…' : '등록하기'}
           </Button>
         </form>
