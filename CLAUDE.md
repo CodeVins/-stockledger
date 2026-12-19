@@ -45,6 +45,7 @@
 | 2026-12-14 | 로그인 유지: refresh token 대신 요청마다 회원을 DB에서 다시 읽고(비활성 401, 역할은 DB 값) 토큰 수명 7일 (Claude 판단) |
 | 2026-12-14 | 매장 전체 처리 내역 `GET /api/ledger`(OWNER·MANAGER)와 인덱스 `idx_ledger_store_time` 추가(V6): 4-1에서 뺀 인덱스지만 이 경로는 매장 원장 최신순 50건이라 필요. 발주서 목록에 `itemNames` |
 | 2026-12-19 | 배포(4-2)는 미루고 7단계 편의 기능 먼저(포트폴리오 목적). 출고·폐기·고객 반품 일괄 API는 전부 아니면 전무(한 트랜잭션·키 하나·`applyAll` 정렬 잠금), 서버는 중복 품목 400(합치기는 화면이 담을 때). 최근 품목은 서버 조회(30일·8개, Claude 판단). 앱 설치는 manifest만(서비스 워커 없음) |
+| 2026-12-19 | 8단계 로트·유통기한 1단계: 로트 = (품목, 창고, 유통기한), 품목별 `lot_tracked` 표시(재고 0일 때만 전환). 출고는 유통기한 빠른 순·오늘 이전 로트 제외(지난 재고뿐이면 409 `EXPIRED_STOCK_ONLY`), 폐기는 로트 지정 또는 빠른 순(지난 것 포함). 이동·실사는 관리 품목이면 409(2단계). 임박 = 3일(Claude 판단) |
 | 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
@@ -59,7 +60,8 @@
 
 - [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), main 병합(최종 리뷰: 별도 검토자, 지적 3개 수정) ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 - [x] 7단계 편의 기능(여러 품목 한 번에 처리·최근 품목·홈 화면 설치) — 구현 2026-12-19, 백엔드 테스트 372개(1개 BENCH 전용 skip), 브라우저 확인(PC 폭: 최근 품목으로 담기·두 줄 수량 입력 포커스·2품목 출고·연속 출고·창고 바꾸면 목록 비움·더 담기 시트·부족 409에 품목 이름과 전부 롤백), 휴대폰 폭과 홈 화면 설치는 미확인(창이 876px 아래로 안 줄어듦·HTTPS 필요), main 병합 ([설계](docs/superpowers/specs/2026-12-19-convenience-design.md), [계획](docs/superpowers/plans/2026-12-19-convenience.md))
-- 이어서 할 추천 순서: B1 단위 환산 또는 B2 로트·유통기한 → A4 발주서 인쇄 → A5 현재고 분류 필터·정렬
+- [x] 8단계 로트·유통기한 1단계 — 구현 2026-12-19, 백엔드 테스트 416개(1개 BENCH 전용 skip), 브라우저 확인(직원, PC 폭: 입고를 날짜 두 개로 나눠 받기·현재고 "지남" 배지·지난 재고뿐일 때 출고 409 안내와 폐기 링크·출고가 빠른 로트부터(원장 유통기한 칸)·홈 카드에서 로트 고른 채 폐기). 품목 관리 표시 잠김은 API로만 확인, 브랜치 feature/lot-expiry ([설계](docs/superpowers/specs/2026-12-19-lot-expiry-design.md), [계획](docs/superpowers/plans/2026-12-19-lot-expiry.md))
+- 이어서 할 추천 순서: A4 발주서 인쇄 → A5 현재고 분류 필터·정렬 → B1 단위 환산. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열)는 필요해지면
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -139,7 +141,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **자동 발주** (`AutoReorderService.draftFor(storeId)`, 배치와 수동 API 공용): 정책 있음 + 가용 + 이동중(오는 중인 이동) < 안전재고 + 품목·창고·공급처 활성 + 그 (품목, 창고)에 진행 중(DRAFT/ORDERED/PARTIALLY_RECEIVED) 발주 줄 없음(수동·자동 불문) → (공급처, 창고)별 DRAFT, `auto_generated=true`, `created_by=NULL`, 수량 = reorder_qty. 동시 실행은 부분 유니크 `uk_pol_auto_open (item_id, warehouse_id) WHERE auto_open`이 막는다. auto_open은 취소·마감·완납 시 false(엔티티 `moveTo`).
 
-**배치 운영** (`global/batch/`, 매장 단위 chunk 1·실패 매장 skip은 `storeStep` 공용): `monthlyCloseJob`(매월 1일 02:00 KST) — runDate의 전월을 매장마다 `MonthlyCloseService.close`(재실행해도 기존 스냅샷 유지, 끝나지 않은 달은 IllegalArgumentException — 진행 중인 달이 저장되면 덮어쓸 수 없어서). `ledgerReconcileJob`(매일 04:00) — 매장마다 원장 합계 ≠ 잔액 on_hand인 (품목, 창고)를 ERROR 로그, 건수는 StepExecution 컨텍스트 `mismatchCount`(API·알림 없음). `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
+**배치 운영** (`global/batch/`, 매장 단위 chunk 1·실패 매장 skip은 `storeStep` 공용): `monthlyCloseJob`(매월 1일 02:00 KST) — runDate의 전월을 매장마다 `MonthlyCloseService.close`(재실행해도 기존 스냅샷 유지, 끝나지 않은 달은 IllegalArgumentException — 진행 중인 달이 저장되면 덮어쓸 수 없어서). `ledgerReconcileJob`(매일 04:00) — 매장마다 원장 합계 ≠ 잔액 on_hand인 (품목, 창고)와 로트 불일치(8단계, kind)를 ERROR 로그, 건수는 StepExecution 컨텍스트 `mismatchCount`(API·알림 없음). `autoReorderJob`(매일 03:00 KST) — 매장마다 `draftFor`, chunk 1 = 매장 단위 트랜잭션, 실패 매장은 skip(로그·writeSkipCount). `idempotencyCleanupJob`(03:30) — `created_at < now() - 24h` 삭제. 둘 다 Job 파라미터 `runDate`(LocalDate): 같은 runDate 재실행은 `JobInstanceAlreadyCompleteException`(스케줄러는 로그만). 메타 테이블 `BATCH_*`는 V3 Flyway, `spring.batch.job.enabled=false`. 스케줄러(`BatchScheduler`)는 `batch.schedule.enabled=true`일 때만(테스트는 false). 수동 재실행은 다른 runDate로 `JobLauncher` 호출, 또는 매장 단위는 `POST /api/purchase-orders/auto-draft`.
 
 **API 요약 (3-2단계 재고 이동)** — REQUESTED → SHIPPED → RECEIVED, REQUESTED만 CANCELED. 재고를 바꾸는 POST는 `Idempotency-Key` 필수. 허용 안 된 전이 409 `INVALID_TRANSFER_STATUS`, 동시 변경 409 `TRANSFER_CONFLICT`, 다른 매장 404 `TRANSFER_NOT_FOUND`
 | 경로 | 권한 | 잔액·원장 |
@@ -180,6 +182,20 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 
 **권장 발주 수량** `GET /api/purchase-orders/suggestions?warehouseId=&supplierId=&itemIds=1,2` (OWNER·MANAGER, 제안만 — 자동 발주는 정책 reorder_qty 그대로): 하루 사용량 = 최근 28일 (ISSUE + DISPOSAL + TRANSFER_OUT) 순합계(정정 상계) ÷ 기간(첫 원장부터 오늘까지 일수를 7~28로 자름, KST). 권장 = 올림(하루 × (리드타임 + 7) + 안전재고 − (가용 + 이동중 + ORDERED·PARTIALLY_RECEIVED 남은 수량)), 0 미만 0, 사용 0이면 null("사용 기록 부족"). 리드타임은 supplierId → 정책 공급처 → 0. 응답은 요청 품목 순서, 근거 값 전부 포함. 테스트는 원장 시각을 못 바꾸므로 `now`를 미래로 넘겨 검증
+
+**API 요약 (8단계 로트·유통기한)** — 품목 `lotTracked`(생성·수정, 바꿀 때 그 품목 잔액 행이 모두 실재고·할당·이동중 0이어야, 아니면 409 `LOT_TRACKING_LOCKED`)
+| 경로·필드 | 규칙 |
+| --- | --- |
+| 들어오는 업무 `expiresOn`: 초기재고, 고객 반품(단건·일괄 줄마다), 입고 줄(`{lineId,qty,expiresOn}`, 날짜가 여럿이면 같은 lineId를 날짜마다 한 줄) | 관리 품목은 필수 400 `EXPIRY_REQUIRED`, 비관리 품목에 보내면 400 `INVALID_INPUT` |
+| 폐기 `lotId`(단건·일괄 줄마다) | 없으면 유통기한 빠른 순(지난 로트 포함). 다른 품목·창고 로트 404 `LOT_NOT_FOUND`, 모자라면 409 `INSUFFICIENT_STOCK`. 일괄은 로트가 다르면 같은 품목 두 줄 허용 |
+| 출고 | 오늘(KST) 이전 로트 제외, 빠른 순으로 나눠 뺌(원장도 로트마다 한 행). 지난 로트까지 합하면 충분하면 409 `EXPIRED_STOCK_ONLY`. `lotId`를 보내면 400 |
+| 공급처 반품 · 정정 | 공급처 반품은 빠른 순(지난 것 포함). 정정은 원래 행의 로트로 되돌림 |
+| 이동 요청 · 실사 줄 입력 · 실사 확정(차이 있는 관리 품목 줄) | 관리 품목이면 409 `LOT_NOT_SUPPORTED` (2단계) |
+| `GET /api/stocks/{itemId}/lots?warehouseId=` | 남은 로트(on_hand > 0) `[{lotId,expiresOn,onHand,status}]`, status `EXPIRED`·`SOON`(오늘~3일 뒤)·`OK` |
+| `GET /api/lots/expiring?warehouseId=`(선택) | 지남+임박, 활성 품목·창고, 유통기한·품목명 순 최대 50 |
+| 응답 필드 | `MovementResponse.lots[{lotId,expiresOn,qty}]`(qty = 원장 행 합), `StockRow.lotTracked·nextExpiresOn·expiredQty`, `LedgerRow.expiresOn`, 발주서 줄 `lotTracked` |
+
+로트 처리는 `StockService.applyOne`에서 잔액 전략 다음에 `LotAllocator`(JdbcTemplate, 로트 행을 (expires_on, id) 순으로 `FOR UPDATE`)가 한다. 실재고 증감이 있을 때만 `lot_tracked`를 읽고, 원장은 로트마다 한 행(`stock_ledger.lot_id`). 불변식: 관리 품목은 로트 on_hand 합 = 잔액 on_hand, 로트마다 원장(lot_id) 합 = 로트 on_hand → `ledgerReconcileJob`이 `LedgerMismatch.kind`(`BALANCE`·`LOT_SUM`·`LOT_LEDGER`)로 함께 검사. 테이블 `stock_lot`(V8, 유니크 `(item_id, warehouse_id, expires_on)`, `CHECK on_hand >= 0`).
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
