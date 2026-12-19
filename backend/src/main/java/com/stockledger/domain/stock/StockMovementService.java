@@ -3,11 +3,17 @@ package com.stockledger.domain.stock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stockledger.domain.item.Item;
+import com.stockledger.domain.item.ItemRepository;
 import com.stockledger.domain.item.ItemService;
+import com.stockledger.domain.stock.dto.BatchLine;
+import com.stockledger.domain.stock.dto.BatchMovementResponse;
+import com.stockledger.domain.stock.dto.DisposalBatchRequest;
 import com.stockledger.domain.stock.dto.DisposalRequest;
+import com.stockledger.domain.stock.dto.IssueBatchRequest;
 import com.stockledger.domain.stock.dto.IssueRequest;
 import com.stockledger.domain.stock.dto.MovementResponse;
 import com.stockledger.domain.stock.dto.OpeningRequest;
+import com.stockledger.domain.stock.dto.ReturnBatchRequest;
 import com.stockledger.domain.stock.dto.ReturnRequest;
 import com.stockledger.domain.stock.dto.ReverseRequest;
 import com.stockledger.domain.warehouse.Warehouse;
@@ -17,6 +23,11 @@ import com.stockledger.global.exception.ErrorCode;
 import com.stockledger.global.idempotency.IdempotencyService;
 import com.stockledger.global.security.LoginMember;
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,6 +45,7 @@ public class StockMovementService {
     private final StockService stockService;
     private final StockLedgerRepository ledgerRepository;
     private final ItemService itemService;
+    private final ItemRepository itemRepository;
     private final WarehouseService warehouseService;
     private final ObjectMapper objectMapper;
 
@@ -96,11 +108,68 @@ public class StockMovementService {
         });
     }
 
+    public BatchMovementResponse issueBatch(LoginMember me, String key, IssueBatchRequest req) {
+        return run(me, key, "/api/issues/batch", req, BatchMovementResponse.class, () ->
+                applyBatch(me, req.warehouseId(), req.lines(), LedgerType.ISSUE,
+                        LedgerReason.valueOf(req.purpose().name()), -1, req.memo()));
+    }
+
+    public BatchMovementResponse disposeBatch(LoginMember me, String key, DisposalBatchRequest req) {
+        return run(me, key, "/api/disposals/batch", req, BatchMovementResponse.class, () ->
+                applyBatch(me, req.warehouseId(), req.lines(), LedgerType.DISPOSAL,
+                        LedgerReason.valueOf(req.reason().name()), -1, req.memo()));
+    }
+
+    public BatchMovementResponse returnBatch(LoginMember me, String key, ReturnBatchRequest req) {
+        return run(me, key, "/api/returns/batch", req, BatchMovementResponse.class, () ->
+                applyBatch(me, req.warehouseId(), req.lines(), LedgerType.RETURN_IN, null, 1, req.memo()));
+    }
+
+    /**
+     * 여러 품목을 한 트랜잭션에서 처리한다(전부 아니면 전무). 품목은 한 번에 조회해 검증하고,
+     * applyAll이 (품목, 창고) 순으로 잠가 교착을 막는다. 가용 부족이면 모자란 품목 이름을 메시지에 담는다.
+     */
+    private BatchMovementResponse applyBatch(LoginMember me, Long warehouseId, List<BatchLine> lines, LedgerType type,
+                                             LedgerReason reason, int sign, String memo) {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (BatchLine line : lines) {
+            if (!ids.add(line.itemId())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "같은 품목이 두 번 있습니다.");
+            }
+        }
+        Warehouse warehouse = warehouseService.get(me.storeId(), warehouseId);
+        Map<Long, Item> items = new HashMap<>();
+        for (Item item : itemRepository.findAllByStoreIdAndIdIn(me.storeId(), ids)) {
+            items.put(item.getId(), item);
+        }
+        if (items.size() < ids.size()) {
+            throw new BusinessException(ErrorCode.ITEM_NOT_FOUND);
+        }
+        if (!warehouse.isActive() || items.values().stream().anyMatch(i -> !i.isActive())) {
+            throw new BusinessException(ErrorCode.INACTIVE_TARGET);
+        }
+
+        String trimmedMemo = memo == null || memo.isBlank() ? null : memo.trim();
+        List<StockChange> changes = lines.stream()
+                .map(l -> new StockChange(me.storeId(), l.itemId(), warehouseId, type, reason,
+                        sign < 0 ? l.qty().negate() : l.qty(), null, me.memberId(), trimmedMemo))
+                .toList();
+        try {
+            return new BatchMovementResponse(stockService.applyAll(changes).stream().map(MovementResponse::from).toList());
+        } catch (InsufficientStockException e) {
+            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                    items.get(e.getItemId()).getName() + ": 가용 재고가 부족합니다.");
+        }
+    }
+
     /** 트랜잭션(재시도 포함) 안에서 멱등성 검사 후 업무를 실행한다. */
     MovementResponse run(LoginMember me, String key, String path, Object request, Supplier<MovementResponse> work) {
+        return run(me, key, path, request, MovementResponse.class, work);
+    }
+
+    <T> T run(LoginMember me, String key, String path, Object request, Class<T> type, Supplier<T> work) {
         String fingerprint = "POST " + path + " " + toJson(request);
-        return executor.execute(() ->
-                idempotency.run(me.storeId(), key, fingerprint, MovementResponse.class, work));
+        return executor.execute(() -> idempotency.run(me.storeId(), key, fingerprint, type, work));
     }
 
     MovementResponse apply(LoginMember me, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
