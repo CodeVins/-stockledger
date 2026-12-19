@@ -6,6 +6,7 @@ import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
 import com.stockledger.global.common.PageResponse;
 import com.stockledger.global.security.LoginMember;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -31,6 +33,12 @@ public class StockQueryController {
                                          @ParameterObject StockSearchCondition cond,
                                          @ParameterObject Pageable pageable) {
         return queryService.stocks(me.storeId(), cond, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    }
+
+    /** 내가 이 창고에서 최근 처리한 품목(출고·폐기·반품 화면의 바로가기). */
+    @GetMapping("/stocks/recent-items")
+    public List<StockRow> recentItems(@AuthenticationPrincipal LoginMember me, @RequestParam Long warehouseId) {
+        return queryService.recentItems(me.storeId(), me.memberId(), warehouseId);
     }
 
     /** 품목 원장 이력. 최신순 고정, 기본 50건. */
