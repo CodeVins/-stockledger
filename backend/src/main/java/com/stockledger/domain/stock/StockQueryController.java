@@ -1,6 +1,8 @@
 package com.stockledger.domain.stock;
 
+import com.stockledger.domain.stock.dto.ExpiringLotRow;
 import com.stockledger.domain.stock.dto.LedgerRow;
+import com.stockledger.domain.stock.dto.LotRow;
 import com.stockledger.domain.stock.dto.LedgerSearchCondition;
 import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockQueryController {
 
     private final StockQueryService queryService;
+    private final LotQueryService lotQueryService;
 
     /** 현재고 목록. 정렬은 SKU, 창고명 고정. */
     @GetMapping("/stocks")
@@ -39,6 +42,20 @@ public class StockQueryController {
     @GetMapping("/stocks/recent-items")
     public List<StockRow> recentItems(@AuthenticationPrincipal LoginMember me, @RequestParam Long warehouseId) {
         return queryService.recentItems(me.storeId(), me.memberId(), warehouseId);
+    }
+
+    /** 품목의 남은 로트(유통기한 관리 품목). */
+    @GetMapping("/stocks/{itemId}/lots")
+    public List<LotRow> lots(@AuthenticationPrincipal LoginMember me, @PathVariable Long itemId,
+                             @RequestParam Long warehouseId) {
+        return lotQueryService.lots(me.storeId(), itemId, warehouseId);
+    }
+
+    /** 지났거나 곧 지나는 로트. 창고를 빼면 매장 전체. */
+    @GetMapping("/lots/expiring")
+    public List<ExpiringLotRow> expiring(@AuthenticationPrincipal LoginMember me,
+                                         @RequestParam(required = false) Long warehouseId) {
+        return lotQueryService.expiring(me.storeId(), warehouseId);
     }
 
     /** 품목 원장 이력. 최신순 고정, 기본 50건. */

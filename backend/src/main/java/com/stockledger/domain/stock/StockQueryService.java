@@ -7,9 +7,12 @@ import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
 import com.stockledger.domain.warehouse.WarehouseService;
 import com.stockledger.global.common.PageResponse;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +33,7 @@ public class StockQueryService {
 
     static final Duration RECENT_DAYS = Duration.ofDays(30);
     static final int RECENT_LIMIT = 8;
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     public PageResponse<StockRow> stocks(Long storeId, StockSearchCondition cond, Pageable pageable) {
         return PageResponse.from(balanceRepository.search(storeId, cond, pageable));
@@ -54,7 +58,9 @@ public class StockQueryService {
         warehouseService.get(storeId, warehouseId);
         return jdbc.query("""
                 SELECT i.id, i.sku, i.name, i.unit, w.id AS wid, w.name AS wname, b.on_hand, b.allocated,
-                       b.in_transit, p.safety_stock
+                       b.in_transit, p.safety_stock, i.lot_tracked,
+                       (SELECT min(t.expires_on) FROM stock_lot t WHERE t.item_id = i.id AND t.warehouse_id = w.id AND t.on_hand > 0) AS next_exp,
+                       (SELECT COALESCE(sum(t.on_hand), 0) FROM stock_lot t WHERE t.item_id = i.id AND t.warehouse_id = w.id AND t.expires_on < ?) AS expired_qty
                 FROM (SELECT item_id, max(occurred_at) AS last_at
                       FROM stock_ledger
                       WHERE store_id = ? AND created_by = ? AND warehouse_id = ? AND occurred_at >= ?
@@ -68,7 +74,9 @@ public class StockQueryService {
                 """, (rs, n) -> new StockRow(rs.getLong("id"), rs.getString("sku"), rs.getString("name"),
                         rs.getString("unit"), rs.getLong("wid"), rs.getString("wname"), rs.getBigDecimal("on_hand"),
                         rs.getBigDecimal("allocated"), rs.getBigDecimal("on_hand").subtract(rs.getBigDecimal("allocated")),
-                        rs.getBigDecimal("in_transit"), rs.getBigDecimal("safety_stock")),
-                storeId, memberId, warehouseId, Timestamp.from(now.minus(RECENT_DAYS)), warehouseId, RECENT_LIMIT);
+                        rs.getBigDecimal("in_transit"), rs.getBigDecimal("safety_stock"), rs.getBoolean("lot_tracked"),
+                        rs.getObject("next_exp", LocalDate.class), rs.getBigDecimal("expired_qty")),
+                Date.valueOf(LocalDate.ofInstant(now, KST)), storeId, memberId, warehouseId,
+                Timestamp.from(now.minus(RECENT_DAYS)), warehouseId, RECENT_LIMIT);
     }
 }

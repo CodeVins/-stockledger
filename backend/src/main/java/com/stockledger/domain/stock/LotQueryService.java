@@ -1,0 +1,72 @@
+package com.stockledger.domain.stock;
+
+import com.stockledger.domain.item.ItemService;
+import com.stockledger.domain.stock.dto.ExpiringLotRow;
+import com.stockledger.domain.stock.dto.LotRow;
+import com.stockledger.domain.warehouse.WarehouseService;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 로트·유통기한 조회. 상태: 오늘(KST) 이전 EXPIRED, 오늘~SOON_DAYS일 뒤 SOON, 그 뒤 OK. */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class LotQueryService {
+
+    static final int SOON_DAYS = 3;
+    static final int EXPIRING_LIMIT = 50;
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final String STATUS = """
+            CASE WHEN t.expires_on < ? THEN 'EXPIRED' WHEN t.expires_on <= ? THEN 'SOON' ELSE 'OK' END
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final ItemService itemService;
+    private final WarehouseService warehouseService;
+
+    /** 품목의 남은 로트(on_hand > 0), 유통기한 빠른 순. */
+    public List<LotRow> lots(Long storeId, Long itemId, Long warehouseId) {
+        itemService.get(storeId, itemId);
+        warehouseService.get(storeId, warehouseId);
+        LocalDate today = LocalDate.now(KST);
+        return jdbc.query("SELECT t.id, t.expires_on, t.on_hand, " + STATUS + """
+                        FROM stock_lot t WHERE t.item_id = ? AND t.warehouse_id = ? AND t.on_hand > 0
+                        ORDER BY t.expires_on, t.id
+                        """,
+                (rs, i) -> new LotRow(rs.getLong(1), rs.getObject(2, LocalDate.class), rs.getBigDecimal(3),
+                        rs.getString(4)),
+                Date.valueOf(today), Date.valueOf(today.plusDays(SOON_DAYS)), itemId, warehouseId);
+    }
+
+    /** 지났거나 SOON_DAYS일 안에 지나는 로트(활성 품목·창고), 유통기한·품목명 순 최대 EXPIRING_LIMIT건. */
+    public List<ExpiringLotRow> expiring(Long storeId, Long warehouseId) {
+        return expiring(storeId, warehouseId, LocalDate.now(KST));
+    }
+
+    List<ExpiringLotRow> expiring(Long storeId, Long warehouseId, LocalDate today) {
+        if (warehouseId != null) {
+            warehouseService.get(storeId, warehouseId);
+        }
+        return jdbc.query("SELECT t.id, i.id, i.name, i.sku, i.unit, w.id, w.name, t.expires_on, t.on_hand, "
+                        + STATUS + """
+                        FROM stock_lot t
+                        JOIN item i ON i.id = t.item_id AND i.active
+                        JOIN warehouse w ON w.id = t.warehouse_id AND w.active
+                        WHERE t.store_id = ? AND t.on_hand > 0 AND t.expires_on <= ?
+                          AND (CAST(? AS BIGINT) IS NULL OR t.warehouse_id = ?)
+                        ORDER BY t.expires_on, i.name, t.id
+                        LIMIT ?
+                        """,
+                (rs, i) -> new ExpiringLotRow(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getLong(6), rs.getString(7), rs.getObject(8, LocalDate.class),
+                        rs.getBigDecimal(9), rs.getString(10)),
+                Date.valueOf(today), Date.valueOf(today.plusDays(SOON_DAYS)), storeId,
+                Date.valueOf(today.plusDays(SOON_DAYS)), warehouseId, warehouseId, EXPIRING_LIMIT);
+    }
+}

@@ -118,8 +118,8 @@ public class BatchConfig {
             for (Long storeId : chunk) {
                 List<LedgerMismatch> found = reconcileService.mismatches(storeId);
                 for (LedgerMismatch m : found) {
-                    log.error("원장·잔액 불일치 storeId={} itemId={} warehouseId={} ledger={} onHand={}", storeId,
-                            m.itemId(), m.warehouseId(), m.ledgerSum(), m.onHand());
+                    log.error("원장·잔액 불일치 kind={} storeId={} itemId={} warehouseId={} expected={} onHand={}",
+                            m.kind(), storeId, m.itemId(), m.warehouseId(), m.ledgerSum(), m.onHand());
                 }
                 ExecutionContext ctx = StepSynchronizationManager.getContext().getStepExecution().getExecutionContext();
                 ctx.putLong("mismatchCount", ctx.getLong("mismatchCount", 0L) + found.size());

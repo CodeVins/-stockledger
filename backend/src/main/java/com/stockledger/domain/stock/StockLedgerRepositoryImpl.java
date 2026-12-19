@@ -3,6 +3,7 @@ package com.stockledger.domain.stock;
 import static com.stockledger.domain.item.QItem.item;
 import static com.stockledger.domain.member.QMember.member;
 import static com.stockledger.domain.stock.QStockLedger.stockLedger;
+import static com.stockledger.domain.stock.QStockLot.stockLot;
 import static com.stockledger.domain.warehouse.QWarehouse.warehouse;
 
 import com.querydsl.core.types.Projections;
@@ -46,7 +47,8 @@ public class StockLedgerRepositoryImpl implements StockLedgerRepositoryCustom {
                         stockLedger.reason, stockLedger.qty, stockLedger.memo, member.id, member.name,
                         stockLedger.reversalOf,
                         JPAExpressions.selectOne().from(correction)
-                                .where(correction.reversalOf.eq(stockLedger.id)).exists()))
+                                .where(correction.reversalOf.eq(stockLedger.id)).exists(),
+                        JPAExpressions.select(stockLot.expiresOn).from(stockLot).where(stockLot.id.eq(stockLedger.lotId))))
                 .from(stockLedger)
                 .join(item).on(item.id.eq(stockLedger.itemId))
                 .join(warehouse).on(warehouse.id.eq(stockLedger.warehouseId))

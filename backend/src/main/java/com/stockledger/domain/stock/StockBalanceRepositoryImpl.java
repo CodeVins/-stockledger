@@ -3,16 +3,20 @@ package com.stockledger.domain.stock;
 import static com.stockledger.domain.item.QItem.item;
 import static com.stockledger.domain.item.policy.QStockPolicy.stockPolicy;
 import static com.stockledger.domain.stock.QStockBalance.stockBalance;
+import static com.stockledger.domain.stock.QStockLot.stockLot;
 import static com.stockledger.domain.warehouse.QWarehouse.warehouse;
 
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -26,6 +30,8 @@ import org.springframework.util.StringUtils;
  */
 @RequiredArgsConstructor
 public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom {
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final JPAQueryFactory queryFactory;
 
@@ -44,7 +50,10 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
         List<StockRow> content = joined(queryFactory.select(Projections.constructor(StockRow.class,
                         item.id, item.sku, item.name, item.unit, warehouse.id, warehouse.name,
                         stockBalance.onHand, stockBalance.allocated, available, stockBalance.inTransit,
-                        stockPolicy.safetyStock)))
+                        stockPolicy.safetyStock, item.lotTracked,
+                        JPAExpressions.select(stockLot.expiresOn.min()).from(stockLot).where(sameLot(), stockLot.onHand.gt(BigDecimal.ZERO)),
+                        JPAExpressions.select(stockLot.onHand.sum().coalesce(BigDecimal.ZERO)).from(stockLot)
+                                .where(sameLot(), stockLot.expiresOn.lt(LocalDate.now(KST))))))
                 .where(where)
                 .orderBy(item.sku.asc(), warehouse.name.asc())
                 .offset(pageable.getOffset())
@@ -53,6 +62,10 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
 
         return PageableExecutionUtils.getPage(content, pageable,
                 () -> joined(queryFactory.select(stockBalance.count())).where(where).fetchOne());
+    }
+
+    private static BooleanExpression sameLot() {
+        return stockLot.itemId.eq(stockBalance.itemId).and(stockLot.warehouseId.eq(stockBalance.warehouseId));
     }
 
     private <T> JPAQuery<T> joined(JPAQuery<T> select) {

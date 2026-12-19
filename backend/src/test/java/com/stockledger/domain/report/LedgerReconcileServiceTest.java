@@ -4,6 +4,7 @@ import static com.stockledger.support.TestFixtures.createItem;
 import static com.stockledger.support.TestFixtures.createWarehouse;
 import static com.stockledger.support.TestFixtures.newKey;
 import static com.stockledger.support.TestFixtures.openStock;
+import static com.stockledger.support.TestFixtures.postJson;
 import static com.stockledger.support.TestFixtures.postWithKey;
 import static com.stockledger.support.TestFixtures.signup;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,5 +67,20 @@ class LedgerReconcileServiceTest {
         assertThat(m.warehouseId()).isEqualTo(branch);
         assertThat(m.ledgerSum()).isEqualByComparingTo("2.5");
         assertThat(m.onHand()).isEqualByComparingTo("3.5");
+        assertThat(m.kind()).isEqualTo("BALANCE");
+    }
+
+    @Test
+    void 로트를_직접_바꾸면_두_가지로_잡힌다() throws Exception {
+        long milk = postJson(mvc, owner.token(), "/api/items",
+                Map.of("sku", "MILK", "name", "우유", "unit", "팩", "lotTracked", true), 201).get("id").asLong();
+        postWithKey(mvc, owner.token(), "/api/returns", Map.of("itemId", milk, "warehouseId", main, "qty", 3,
+                "memo", "반품", "expiresOn", "2099-01-01"), newKey(), 201);
+        assertThat(reconcileService.mismatches(owner.storeId())).isEmpty();
+
+        jdbc.update("UPDATE stock_lot SET on_hand = on_hand + 1 WHERE item_id = ?", milk);
+
+        assertThat(reconcileService.mismatches(owner.storeId())).extracting(LedgerMismatch::kind)
+                .containsExactlyInAnyOrder("LOT_SUM", "LOT_LEDGER");
     }
 }
