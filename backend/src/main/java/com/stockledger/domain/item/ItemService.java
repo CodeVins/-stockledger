@@ -55,11 +55,13 @@ public class ItemService {
         item.update(trimToNull(req.name()), trimToNull(req.unit()), trimToNull(req.category()),
                 req.barcode() == null ? null : (barcode == null ? "" : barcode), req.active());
         if (req.lotTracked() != null && req.lotTracked() != item.isLotTracked()) {
-            // 재고가 남은 채로 바꾸면 로트 합계 = 실재고가 깨진다. 잔액 행을 잠가 동시 재고 변경과 직렬화한다
-            // (재고 변경은 잔액 행을 잠근 뒤 lot_tracked를 읽는다)
+            // 재고가 남은 채로 바꾸면 로트 합계 = 실재고가 깨진다. 재고 변경은 모두 품목 행을 FOR SHARE로 읽으므로
+            // 품목 행을 먼저 잠그면 진행 중인 변경이 끝난 뒤 잔액을 보고, 새 변경은 이 커밋을 기다린다.
+            // 잔액 행은 잠그지 않는다(재고 변경은 잔액 → 품목 순으로 잠가서, 여기서 잡으면 교착)
+            jdbc.queryForObject("SELECT id FROM item WHERE id = ? FOR UPDATE", Long.class, id);
             boolean hasStock = jdbc.queryForList("""
                     SELECT on_hand <> 0 OR allocated <> 0 OR in_transit <> 0
-                    FROM stock_balance WHERE item_id = ? FOR UPDATE
+                    FROM stock_balance WHERE item_id = ?
                     """, Boolean.class, id).contains(Boolean.TRUE);
             if (hasStock) {
                 throw new BusinessException(ErrorCode.LOT_TRACKING_LOCKED);

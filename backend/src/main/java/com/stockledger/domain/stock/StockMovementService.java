@@ -168,8 +168,8 @@ public class StockMovementService {
         try {
             return new BatchMovementResponse(stockService.applyAll(changes).stream().map(MovementResponse::from).toList());
         } catch (InsufficientStockException e) {
-            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
-                    items.get(e.getItemId()).getName() + ": 가용 재고가 부족합니다.");
+            throw new BusinessException(e.getErrorCode(),
+                    items.get(e.getItemId()).getName() + ": " + e.getErrorCode().getMessage());
         }
     }
 

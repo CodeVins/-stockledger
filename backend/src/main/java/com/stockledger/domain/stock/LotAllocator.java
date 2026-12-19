@@ -76,7 +76,7 @@ class LotAllocator {
         List<Lot> usable = skipExpired ? lots.stream().filter(l -> !l.expiresOn().isBefore(today)).toList() : lots;
         if (sum(usable).compareTo(qty) < 0) {
             if (sum(lots).compareTo(qty) >= 0) {
-                throw new BusinessException(ErrorCode.EXPIRED_STOCK_ONLY);
+                throw new InsufficientStockException(itemId, ErrorCode.EXPIRED_STOCK_ONLY);
             }
             throw new InsufficientStockException(itemId);
         }

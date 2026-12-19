@@ -264,6 +264,7 @@ class StockLotIntegrationTest {
                 Map.of("itemId", y, "qty", 1), Map.of("itemId", x, "qty", 1))), 409);
 
         assertThat(res.get("code").asText()).isEqualTo("EXPIRED_STOCK_ONLY");
+        assertThat(res.get("message").asText()).startsWith("우유: ");
         assertThat(onHand(jdbc, y, wh)).isEqualByComparingTo("5");
         assertThat(onHand(jdbc, x, wh)).isEqualByComparingTo("5");
     }

@@ -105,9 +105,14 @@ public class StockService {
     private List<LotPart> applyLots(StockChange c) {
         boolean hasLotInput = c.expiresOn() != null || c.lotId() != null;
         BigDecimal dOnHand = c.delta().onHand();
-        boolean tracked = dOnHand.signum() != 0 && Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT lot_tracked FROM item WHERE id = ?", Boolean.class, c.itemId()));
-        if (!tracked) {
+        // FOR SHARE: 표시를 바꾸는 트랜잭션(품목 행 FOR UPDATE)이 진행 중이면 커밋을 기다려 새 값으로 처리하고,
+        // 이 업무가 끝날 때까지 표시 변경을 막는다(그사이 잔액이 생겨 로트 합계가 어긋나지 않게)
+        boolean tracked = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT lot_tracked FROM item WHERE id = ? FOR SHARE", Boolean.class, c.itemId()));
+        if (tracked && (c.delta().allocated().signum() != 0 || c.delta().inTransit().signum() != 0)) {
+            throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED); // 로트 이동은 2단계
+        }
+        if (!tracked || dOnHand.signum() == 0) {
             if (hasLotInput) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "유통기한 관리 품목이 아닙니다.");
             }

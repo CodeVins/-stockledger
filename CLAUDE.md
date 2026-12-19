@@ -60,7 +60,7 @@
 
 - [x] 6단계 확장(재고 실사·바코드·CSV 일괄 등록·권장 발주 수량) — 구현 2026-12-14, 백엔드 테스트 353개(1개 BENCH 전용 skip), 브라우저 확인(직원 실사 입력→사장 확정, 바코드 Enter 선택, CP949 CSV 미리보기·등록, 발주서·품목 권장 수량), main 병합(최종 리뷰: 별도 검토자, 지적 3개 수정) ([설계](docs/superpowers/specs/2026-12-14-extensions-design.md), [계획](docs/superpowers/plans/2026-12-14-extensions.md))
 - [x] 7단계 편의 기능(여러 품목 한 번에 처리·최근 품목·홈 화면 설치) — 구현 2026-12-19, 백엔드 테스트 372개(1개 BENCH 전용 skip), 브라우저 확인(PC 폭: 최근 품목으로 담기·두 줄 수량 입력 포커스·2품목 출고·연속 출고·창고 바꾸면 목록 비움·더 담기 시트·부족 409에 품목 이름과 전부 롤백), 휴대폰 폭과 홈 화면 설치는 미확인(창이 876px 아래로 안 줄어듦·HTTPS 필요), main 병합 ([설계](docs/superpowers/specs/2026-12-19-convenience-design.md), [계획](docs/superpowers/plans/2026-12-19-convenience.md))
-- [x] 8단계 로트·유통기한 1단계 — 구현 2026-12-19, 백엔드 테스트 416개(1개 BENCH 전용 skip), 브라우저 확인(직원, PC 폭: 입고를 날짜 두 개로 나눠 받기·현재고 "지남" 배지·지난 재고뿐일 때 출고 409 안내와 폐기 링크·출고가 빠른 로트부터(원장 유통기한 칸)·홈 카드에서 로트 고른 채 폐기). 품목 관리 표시 잠김은 API로만 확인, 브랜치 feature/lot-expiry ([설계](docs/superpowers/specs/2026-12-19-lot-expiry-design.md), [계획](docs/superpowers/plans/2026-12-19-lot-expiry.md))
+- [x] 8단계 로트·유통기한 1단계 — 구현 2026-12-19, 백엔드 테스트 418개(1개 BENCH 전용 skip), 브라우저 확인(직원, PC 폭: 입고를 날짜 두 개로 나눠 받기·현재고 "지남" 배지·지난 재고뿐일 때 출고 409 안내와 폐기 링크·출고가 빠른 로트부터(원장 유통기한 칸)·홈 카드에서 로트 고른 채 폐기). 품목 관리 표시 잠김은 API로만 확인, 최종 리뷰(별도 검토자): 표시 전환 경합·일괄 지난 재고 품목 이름 수정, 브랜치 feature/lot-expiry ([설계](docs/superpowers/specs/2026-12-19-lot-expiry-design.md), [계획](docs/superpowers/plans/2026-12-19-lot-expiry.md))
 - 이어서 할 추천 순서: A4 발주서 인쇄 → A5 현재고 분류 필터·정렬 → B1 단위 환산. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열)는 필요해지면
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
@@ -195,7 +195,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `GET /api/lots/expiring?warehouseId=`(선택) | 지남+임박, 활성 품목·창고, 유통기한·품목명 순 최대 50 |
 | 응답 필드 | `MovementResponse.lots[{lotId,expiresOn,qty}]`(qty = 원장 행 합), `StockRow.lotTracked·nextExpiresOn·expiredQty`, `LedgerRow.expiresOn`, 발주서 줄 `lotTracked` |
 
-로트 처리는 `StockService.applyOne`에서 잔액 전략 다음에 `LotAllocator`(JdbcTemplate, 로트 행을 (expires_on, id) 순으로 `FOR UPDATE`)가 한다. 실재고 증감이 있을 때만 `lot_tracked`를 읽고, 원장은 로트마다 한 행(`stock_ledger.lot_id`). 불변식: 관리 품목은 로트 on_hand 합 = 잔액 on_hand, 로트마다 원장(lot_id) 합 = 로트 on_hand → `ledgerReconcileJob`이 `LedgerMismatch.kind`(`BALANCE`·`LOT_SUM`·`LOT_LEDGER`)로 함께 검사. 테이블 `stock_lot`(V8, 유니크 `(item_id, warehouse_id, expires_on)`, `CHECK on_hand >= 0`).
+로트 처리는 `StockService.applyOne`에서 잔액 전략 다음에 `LotAllocator`(JdbcTemplate, 로트 행을 (expires_on, id) 순으로 `FOR UPDATE`)가 한다. 모든 변경이 `lot_tracked`를 품목 행 `FOR SHARE`로 읽고(표시 전환은 품목 행 `FOR UPDATE` 후 잔액 확인 → 동시 변경과 직렬화, 잔액 행은 잠그지 않아 교착 없음), 관리 품목의 할당·이동중 변경은 409 `LOT_NOT_SUPPORTED`. 원장은 로트마다 한 행(`stock_ledger.lot_id`). 일괄 업무의 `EXPIRED_STOCK_ONLY`도 품목 이름을 붙인다. 불변식: 관리 품목은 로트 on_hand 합 = 잔액 on_hand, 로트마다 원장(lot_id) 합 = 로트 on_hand → `ledgerReconcileJob`이 `LedgerMismatch.kind`(`BALANCE`·`LOT_SUM`·`LOT_LEDGER`)로 함께 검사. 테이블 `stock_lot`(V8, 유니크 `(item_id, warehouse_id, expires_on)`, `CHECK on_hand >= 0`).
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
