@@ -110,17 +110,17 @@ abstract class StockConcurrencyTestBase {
     }
 
     void open(String qty) {
-        movementService.opening(me, newKey(), new OpeningRequest(itemId, warehouseId, new BigDecimal(qty), null));
+        movementService.opening(me, newKey(), new OpeningRequest(itemId, warehouseId, new BigDecimal(qty), null, null));
     }
 
     Callable<MovementResponse> issueOne(String key) {
         return () -> movementService.issue(me, key,
-                new IssueRequest(itemId, warehouseId, BigDecimal.ONE, IssuePurpose.SALE, null));
+                new IssueRequest(itemId, warehouseId, BigDecimal.ONE, IssuePurpose.SALE, null, null));
     }
 
     Callable<MovementResponse> returnOne() {
         return () -> movementService.returnIn(me, newKey(),
-                new ReturnRequest(itemId, warehouseId, BigDecimal.ONE, "반품"));
+                new ReturnRequest(itemId, warehouseId, BigDecimal.ONE, "반품", null));
     }
 
     BigDecimal onHand() {

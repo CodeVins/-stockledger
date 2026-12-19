@@ -4,7 +4,11 @@ import com.stockledger.domain.stock.strategy.LockStrategyType;
 import com.stockledger.domain.stock.strategy.StockLockStrategy;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
+import com.stockledger.domain.stock.dto.LotPart;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -25,13 +29,17 @@ public class StockService {
     private final StockLockStrategy strategy;
     private final StockLedgerRepository ledgerRepository;
     private final JdbcTemplate jdbc;
+    private final LotAllocator lotAllocator;
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     public StockService(List<StockLockStrategy> strategies, @Value("${stock.lock-strategy}") LockStrategyType type,
-                        StockLedgerRepository ledgerRepository, JdbcTemplate jdbc) {
+                        StockLedgerRepository ledgerRepository, JdbcTemplate jdbc, LotAllocator lotAllocator) {
         this.strategy = strategies.stream().filter(s -> s.type() == type).findFirst()
                 .orElseThrow(() -> new IllegalStateException("No StockLockStrategy for " + type));
         this.ledgerRepository = ledgerRepository;
         this.jdbc = jdbc;
+        this.lotAllocator = lotAllocator;
     }
 
     public LockStrategyType strategyType() {
@@ -74,12 +82,59 @@ public class StockService {
             }
             throw e;
         }
-        StockLedger ledger = c.writesLedger()
-                ? ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(), c.type(),
-                        c.reason(), c.delta().onHand(), c.reversalOf(), Instant.now(), c.memberId(), c.memo(),
-                        c.refType(), c.refId(), null))
-                : null;
-        return new AppliedChange(ledger, balance);
+        List<LotPart> lots = applyLots(c);
+        if (!c.writesLedger()) {
+            return new AppliedChange(List.of(), balance, lots);
+        }
+        Instant now = Instant.now();
+        List<StockLedger> ledgers = lots.isEmpty()
+                ? List.of(saveLedger(c, c.delta().onHand(), null, now))
+                : lots.stream().map(p -> saveLedger(c, p.qty(), p.lotId(), now)).toList();
+        return new AppliedChange(ledgers, balance, lots);
+    }
+
+    private StockLedger saveLedger(StockChange c, BigDecimal qty, Long lotId, Instant now) {
+        return ledgerRepository.save(new StockLedger(c.storeId(), c.itemId(), c.warehouseId(), c.type(), c.reason(),
+                qty, c.reversalOf(), now, c.memberId(), c.memo(), c.refType(), c.refId(), lotId));
+    }
+
+    /**
+     * 유통기한 관리 품목이면 실재고 증감을 로트에도 반영한다(잔액 행을 잠근 뒤라 lot_tracked 변경과 직렬화된다).
+     * 관리 안 하는 품목에 로트 지정이 오면 거절한다(조용히 무시하면 화면 실수를 숨긴다).
+     */
+    private List<LotPart> applyLots(StockChange c) {
+        boolean hasLotInput = c.expiresOn() != null || c.lotId() != null;
+        BigDecimal dOnHand = c.delta().onHand();
+        boolean tracked = dOnHand.signum() != 0 && Boolean.TRUE.equals(
+                jdbc.queryForObject("SELECT lot_tracked FROM item WHERE id = ?", Boolean.class, c.itemId()));
+        if (!tracked) {
+            if (hasLotInput) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "유통기한 관리 품목이 아닙니다.");
+            }
+            return List.of();
+        }
+        boolean correction = c.reversalOf() != null;
+        if (dOnHand.signum() > 0) {
+            if (c.lotId() != null) {
+                if (!correction) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT, "들어오는 재고는 로트 대신 유통기한을 지정합니다.");
+                }
+                return List.of(lotAllocator.addTo(c.itemId(), c.warehouseId(), c.lotId(), dOnHand));
+            }
+            if (c.expiresOn() == null) {
+                throw new BusinessException(ErrorCode.EXPIRY_REQUIRED);
+            }
+            return List.of(lotAllocator.increase(c.storeId(), c.itemId(), c.warehouseId(), c.expiresOn(), dOnHand));
+        }
+        if (c.expiresOn() != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "나가는 재고에는 유통기한을 지정하지 않습니다.");
+        }
+        boolean issue = c.type() == LedgerType.ISSUE && !correction;
+        if (issue && c.lotId() != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "출고는 유통기한 빠른 순으로 자동 처리합니다.");
+        }
+        return lotAllocator.decrease(c.itemId(), c.warehouseId(), c.lotId(), dOnHand.negate(), issue,
+                LocalDate.now(KST));
     }
 
     /**

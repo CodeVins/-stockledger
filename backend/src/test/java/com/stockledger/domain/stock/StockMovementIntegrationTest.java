@@ -123,7 +123,7 @@ class StockMovementIntegrationTest {
     @Test
     void 초기재고_동시_2건은_하나만_성공() throws Exception {
         LoginMember me = new LoginMember(owner.memberId(), owner.storeId(), Role.OWNER);
-        OpeningRequest req = new OpeningRequest(itemId, warehouseId, new BigDecimal("5"), null);
+        OpeningRequest req = new OpeningRequest(itemId, warehouseId, new BigDecimal("5"), null, null);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         Callable<Boolean> task = () -> {

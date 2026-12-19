@@ -23,7 +23,9 @@ import com.stockledger.global.exception.ErrorCode;
 import com.stockledger.global.idempotency.IdempotencyService;
 import com.stockledger.global.security.LoginMember;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +60,7 @@ public class StockMovementService {
                 throw new BusinessException(ErrorCode.OPENING_NOT_ALLOWED);
             }
             return apply(me, req.itemId(), req.warehouseId(), LedgerType.ADJUSTMENT, LedgerReason.OPENING,
-                    req.qty(), req.memo());
+                    req.qty(), null, req.memo(), req.expiresOn(), null);
         });
     }
 
@@ -66,14 +68,14 @@ public class StockMovementService {
         return run(me, key, "/api/issues", req, () -> {
             assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
             return apply(me, req.itemId(), req.warehouseId(), LedgerType.ISSUE,
-                    LedgerReason.valueOf(req.purpose().name()), req.qty().negate(), req.memo());
+                    LedgerReason.valueOf(req.purpose().name()), req.qty().negate(), null, req.memo(), null, req.lotId());
         });
     }
 
     public MovementResponse returnIn(LoginMember me, String key, ReturnRequest req) {
         return run(me, key, "/api/returns", req, () -> {
             assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
-            return apply(me, req.itemId(), req.warehouseId(), LedgerType.RETURN_IN, null, req.qty(), req.memo());
+            return apply(me, req.itemId(), req.warehouseId(), LedgerType.RETURN_IN, null, req.qty(), null, req.memo(), req.expiresOn(), null);
         });
     }
 
@@ -81,7 +83,7 @@ public class StockMovementService {
         return run(me, key, "/api/disposals", req, () -> {
             assertActiveTarget(me.storeId(), req.itemId(), req.warehouseId());
             return apply(me, req.itemId(), req.warehouseId(), LedgerType.DISPOSAL,
-                    LedgerReason.valueOf(req.reason().name()), req.qty().negate(), req.memo());
+                    LedgerReason.valueOf(req.reason().name()), req.qty().negate(), null, req.memo(), null, req.lotId());
         });
     }
 
@@ -104,7 +106,8 @@ public class StockMovementService {
                 throw new BusinessException(ErrorCode.ALREADY_REVERSED);
             }
             return apply(me, original.getItemId(), original.getWarehouseId(), original.getType(),
-                    LedgerReason.CORRECTION, original.getQty().negate(), original.getId(), req.memo());
+                    LedgerReason.CORRECTION, original.getQty().negate(), original.getId(), req.memo(), null,
+                    original.getLotId());
         });
     }
 
@@ -131,9 +134,16 @@ public class StockMovementService {
      */
     private BatchMovementResponse applyBatch(LoginMember me, Long warehouseId, List<BatchLine> lines, LedgerType type,
                                              LedgerReason reason, int sign, String memo) {
+        // 같은 품목은 한 줄. 단, 로트를 지정한 줄끼리는 로트가 다르면 같은 품목이어도 된다(지난 로트 여러 개 폐기)
         Set<Long> ids = new LinkedHashSet<>();
+        Set<Long> unlotted = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
         for (BatchLine line : lines) {
-            if (!ids.add(line.itemId())) {
+            boolean seen = !ids.add(line.itemId());
+            boolean dup = line.lotId() == null
+                    ? seen || !unlotted.add(line.itemId())
+                    : unlotted.contains(line.itemId()) || !lotIds.add(line.lotId());
+            if (dup) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT, "같은 품목이 두 번 있습니다.");
             }
         }
@@ -152,7 +162,8 @@ public class StockMovementService {
         String trimmedMemo = memo == null || memo.isBlank() ? null : memo.trim();
         List<StockChange> changes = lines.stream()
                 .map(l -> new StockChange(me.storeId(), l.itemId(), warehouseId, type, reason,
-                        sign < 0 ? l.qty().negate() : l.qty(), null, me.memberId(), trimmedMemo))
+                        sign < 0 ? l.qty().negate() : l.qty(), null, me.memberId(), trimmedMemo)
+                        .withLot(l.expiresOn(), l.lotId()))
                 .toList();
         try {
             return new BatchMovementResponse(stockService.applyAll(changes).stream().map(MovementResponse::from).toList());
@@ -179,9 +190,15 @@ public class StockMovementService {
 
     MovementResponse apply(LoginMember me, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
                            BigDecimal delta, Long reversalOf, String memo) {
+        return apply(me, itemId, warehouseId, type, reason, delta, reversalOf, memo, null, null);
+    }
+
+    /** expiresOn·lotId는 유통기한 관리 품목의 로트 지정(StockChange 참고). */
+    MovementResponse apply(LoginMember me, Long itemId, Long warehouseId, LedgerType type, LedgerReason reason,
+                           BigDecimal delta, Long reversalOf, String memo, LocalDate expiresOn, Long lotId) {
         String trimmedMemo = memo == null || memo.isBlank() ? null : memo.trim();
         return MovementResponse.from(stockService.apply(new StockChange(me.storeId(), itemId, warehouseId, type,
-                reason, delta, reversalOf, me.memberId(), trimmedMemo)));
+                reason, delta, reversalOf, me.memberId(), trimmedMemo).withLot(expiresOn, lotId)));
     }
 
     /** 품목·창고가 로그인 매장 소속(아니면 404)이고 활성(아니면 409)인지 확인. */

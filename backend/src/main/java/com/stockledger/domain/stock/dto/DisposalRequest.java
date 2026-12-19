@@ -12,7 +12,9 @@ public record DisposalRequest(
         @NotNull Long warehouseId,
         @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 9, fraction = 3) BigDecimal qty,
         @NotNull DisposalReason reason,
-        @Size(max = 200) String memo) {
+        @Size(max = 200) String memo,
+        /** 유통기한 관리 품목에서 버릴 로트(없으면 유통기한 빠른 순). */
+        Long lotId) {
 
     /** 사유가 기타(OTHER)면 메모가 있어야 한다. */
     @AssertTrue(message = "사유가 OTHER면 memo가 필요합니다")
