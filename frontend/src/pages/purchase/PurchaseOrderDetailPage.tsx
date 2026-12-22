@@ -94,6 +94,9 @@ export default function PurchaseOrderDetailPage() {
             onClick={() => transition('close', '마감', '남은 수량을 더 받지 않고 마감할까요?')}>남은 수량 마감</Button>
         )}
         {canReturn && <Button variant="danger" size="lg" onClick={() => setRet({ lineId: '', qty: '', memo: '' })}>공급처 반품</Button>}
+        {isManager && (s === 'ORDERED' || s === 'PARTIALLY_RECEIVED' || s === 'RECEIVED' || s === 'CLOSED') && (
+          <Link to={`/purchase-orders/${po.id}/print`}><Button variant="neutral" size="lg">발주서 인쇄</Button></Link>
+        )}
         {isManager && (s === 'DRAFT' || s === 'ORDERED') && !editing && (
           <Button variant="neutral" size="lg" disabled={busy} onClick={() => transition('cancel', '취소', '발주서를 취소할까요?')}>발주 취소</Button>
         )}
