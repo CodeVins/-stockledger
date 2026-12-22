@@ -8,5 +8,7 @@ import jakarta.validation.constraints.Size;
 public record WarehouseUpdateRequest(
         @Size(min = 1, max = 50) @Pattern(regexp = ".*\\S.*", message = "공백만 입력할 수 없습니다") String name,
         WarehouseType type,
-        Boolean active) {
+        Boolean active,
+        /** null = 변경 없음, "" = 지우기 */
+        @Size(max = 200) String address) {
 }
