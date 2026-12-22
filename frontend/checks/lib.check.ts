@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, itemsLabel, parseQty, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, itemsLabel, parseExtras, parseQty, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -89,5 +89,18 @@ assert.equal(lineError({ ...tracked, expiresOn: '2027-01-01' }, false), undefine
 assert.equal(lineError(tracked, true), undefined) // 출고·폐기는 날짜를 안 받는다
 assert.deepEqual(toBatchLines([{ ...tracked, expiresOn: '2027-01-01' }]), [{ itemId: 1, qty: 1, expiresOn: '2027-01-01' }])
 assert.deepEqual(toBatchLines([{ ...tracked, lotId: 7 }]), [{ itemId: 1, qty: 1, lotId: 7 }])
+
+// 출고는 지난 재고를 뺀 가용과 비교(가용 5, 지난 2 → 3까지), 폐기는 지난 것 포함
+const stale = { ...tracked, expiredQty: 2 }
+assert.equal(lineError({ ...stale, qty: '3' }, true, true), undefined)
+assert.match(lineError({ ...stale, qty: '4' }, true, true) ?? '', /출고 가능 3개보다 많습니다/)
+assert.equal(lineError({ ...stale, qty: '4' }, true), undefined)
+
+// 입고 날짜 나누기: 빈 추가 칸은 0, 첫 칸 기본값 = 남은 주문 − 추가 칸 합
+assert.deepEqual(parseExtras(['', '2.5']), [0, 2.5])
+assert.equal(parseExtras(['x']), null)
+assert.equal(firstDefault(10, [0, 2.5]), 7.5)
+assert.equal(firstDefault(10, [12]), 0)
+assert.equal(firstDefault(0.3, [0.1]), 0.2)
 
 console.log('lib checks ok')

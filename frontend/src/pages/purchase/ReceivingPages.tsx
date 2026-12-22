@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput } from '../../components/ui'
 import { errorMessage, useApi, useKeyedPost } from '../../lib/api'
-import { fmtDate, fmtQty, itemsLabel, parseQty } from '../../lib/format'
+import { firstDefault, fmtDate, fmtQty, itemsLabel, parseExtras, parseQty } from '../../lib/format'
 import type { Page, PoDetail, PoSummary } from '../../lib/types'
 import { PoBadges } from './PurchaseOrdersPage'
 
@@ -61,17 +61,18 @@ export function ReceiptPage() {
   if (!po) return <Loading />
 
   const open = po.lines.filter((l) => l.remaining > 0)
-  const valueOf = (lineId: number, remaining: number) => qty[lineId] ?? String(remaining)
-  // 유통기한 관리 품목: 날짜별로 나눠 받는다(같은 줄을 날짜마다 한 번씩 보냄). 첫 칸은 위 수량 칸
+  // 유통기한 관리 품목: 날짜별로 나눠 받는다(같은 줄을 날짜마다 한 번씩 보냄). 첫 칸은 위 수량 칸이고,
+  // 직접 고치기 전에는 남은 주문 − 추가 칸 합(빈 추가 칸은 0)
   const extraOf = (lineId: number) => extra[lineId] ?? []
   const datesOf = (lineId: number) => dates[lineId] ?? ['']
   const parsed = open.map((l) => {
-    const v = valueOf(l.lineId, l.remaining)
-    const parts = l.lotTracked
-      ? [v, ...extraOf(l.lineId)].map((q, i) => ({ n: parseQty(q, true), date: datesOf(l.lineId)[i] ?? '' }))
-      : [{ n: parseQty(v, true), date: '' }]
-    const n = parts.some((p) => p.n == null) ? null : parts.reduce((s, p) => s + (p.n as number), 0)
-    const noDate = l.lotTracked && parts.some((p) => (p.n ?? 0) > 0 && !p.date)
+    const ex = l.lotTracked ? parseExtras(extraOf(l.lineId)) : []
+    const v = qty[l.lineId] ?? String(ex ? firstDefault(l.remaining, ex) : l.remaining)
+    const first = parseQty(v, true)
+    const parts = first == null || ex == null ? null
+      : [first, ...ex].map((n, i) => ({ n, date: datesOf(l.lineId)[i] ?? '' }))
+    const n = parts && Math.round(parts.reduce((s, p) => s + p.n, 0) * 1000) / 1000
+    const noDate = l.lotTracked && !!parts?.some((p) => p.n > 0 && !p.date)
     return { l, v, n, parts, noDate }
   })
   const invalid = parsed.some((p) => p.n == null || p.n > p.l.remaining || p.noDate)
@@ -85,6 +86,10 @@ export function ReceiptPage() {
     const next = [...extraOf(lineId)]
     next[i] = q
     setExtraState({ ...extra, [lineId]: next })
+  }
+  const removeExtra = (lineId: number, i: number) => {
+    setExtraState({ ...extra, [lineId]: extraOf(lineId).filter((_, j) => j !== i) })
+    setDates({ ...dates, [lineId]: datesOf(lineId).filter((_, j) => j !== i + 1) })
   }
 
   if (done) {
@@ -108,7 +113,7 @@ export function ReceiptPage() {
     setErr(undefined)
     try {
       await post(`/purchase-orders/${id}/receipts`, {
-        lines: send.flatMap((p) => p.parts.filter((x) => (x.n ?? 0) > 0)
+        lines: send.flatMap((p) => (p.parts ?? []).filter((x) => x.n > 0)
           .map((x) => ({ lineId: p.l.lineId, qty: x.n, ...(p.l.lotTracked && { expiresOn: x.date }) }))),
         memo: memo.trim() || null,
       })
@@ -147,6 +152,7 @@ export function ReceiptPage() {
                     onChange={(e) => setExtra(l.lineId, i, e.target.value)} />
                   <Input type="date" value={datesOf(l.lineId)[i + 1] ?? ''} aria-label={`${l.itemName} 유통기한 ${i + 2}`}
                     onChange={(e) => setDate(l.lineId, i + 1, e.target.value)} />
+                  <Button variant="neutral" aria-label={`${l.itemName} 날짜 ${i + 2} 지우기`} onClick={() => removeExtra(l.lineId, i)}>✕</Button>
                 </div>
               ))}
               {l.lotTracked && (

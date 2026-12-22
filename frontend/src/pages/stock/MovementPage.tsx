@@ -73,7 +73,13 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
   const remove = (itemId: number) => setLines((ls) => ls.filter((l) => l.itemId !== itemId))
 
   const memoRequired = kind === 'return' || (kind === 'disposal' && reason === 'OTHER')
-  const invalid = lines.some((l) => lineError(l, cfg.fromStock))
+  const check = (l: CartLine) => lineError(l, cfg.fromStock, kind === 'issue')
+  const invalid = lines.some((l) => check(l))
+  // 지난 재고뿐이라 출고가 막히면 폐기 화면에 그 품목을 담아 보낸다(지난 재고가 있는 첫 줄)
+  const staleLine = lines.find((l) => l.expiredQty)
+  const staleState = staleLine && {
+    picked: { ...staleLine, warehouseId: current?.id } satisfies Picked,
+  }
   const canSubmit = !!current && lines.length > 0 && !invalid && (!memoRequired || memo.trim() !== '') && !busy
 
   const submit = async (e: FormEvent) => {
@@ -120,7 +126,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
       {error && (
         <Notice kind="error" onClose={() => setError(undefined)}>
           {error}
-          {expiredOnly && <> <Link to="/move/disposal" className="underline">지난 재고 폐기하러 가기</Link></>}
+          {expiredOnly && <> <Link to="/move/disposal" state={staleState} className="underline">지난 재고 폐기하러 가기</Link></>}
         </Notice>
       )}
 
@@ -154,7 +160,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
             <h2 className="mb-2 text-lg font-bold">담은 품목 {lines.length}개</h2>
             <ul className="divide-y divide-slate-200">
               {lines.map((l) => {
-                const err = l.qty !== '' ? lineError(l, cfg.fromStock) : undefined
+                const err = l.qty !== '' ? check(l) : undefined
                 return (
                   <li key={l.itemId} className="py-3">
                     <div className="flex items-center gap-3">
@@ -173,10 +179,7 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
                       <Button variant="neutral" aria-label={`${l.name} 빼기`} onClick={() => remove(l.itemId)}>✕</Button>
                     </div>
                     {l.lotTracked && kind === 'issue' && l.nextExpiresOn && (
-                      <p className="mt-1 text-sm font-semibold text-slate-700">
-                        유통기한 빠른 순으로 나갑니다
-                        {!!l.expiredQty && <> · 출고 안 되는 지난 재고 <Qty value={l.expiredQty} unit={l.unit} /></>}
-                      </p>
+                      <IssueLotNote itemId={l.itemId} warehouseId={current.id} unit={l.unit} today={today} expiredQty={l.expiredQty} />
                     )}
                     {l.lotTracked && kind === 'disposal' && current && (
                       <LotSelect itemId={l.itemId} warehouseId={current.id} unit={l.unit} today={today}
@@ -228,6 +231,20 @@ export default function MovementPage({ kind }: { kind: MovementKind }) {
         <Link to="/" className="font-bold text-blue-800 underline">홈으로</Link>
       </p>
     </div>
+  )
+}
+
+/** 출고에서 먼저 나갈 유통기한(오늘 이후 로트 중 가장 빠른 날짜)과 출고 안 되는 지난 재고. */
+function IssueLotNote({ itemId, warehouseId, unit, today, expiredQty }: {
+  itemId: number; warehouseId: number; unit: string; today: string; expiredQty?: number
+}) {
+  const lots = useApi<LotRow[]>(`/stocks/${itemId}/lots`, { warehouseId })
+  const first = lots.data?.find((t) => expiryStatus(t.expiresOn, today) !== 'EXPIRED')
+  return (
+    <p className="mt-1 text-sm font-semibold text-slate-700">
+      유통기한 빠른 순으로 나갑니다{first && <> · 먼저 <b>{expiryLabel(first.expiresOn, today)}</b></>}
+      {!!expiredQty && <> · 출고 안 되는 지난 재고 <Qty value={expiredQty} unit={unit} /></>}
+    </p>
   )
 }
 

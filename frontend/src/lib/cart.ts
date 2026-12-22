@@ -24,11 +24,19 @@ export function addLine(lines: CartLine[], p: Picked): CartLine[] {
   }]
 }
 
-/** 줄의 문제. 재고에서 고르는 업무(출고·폐기)만 가용 초과를, 들어오는 업무(반품)만 유통기한을 본다. */
-export function lineError(l: CartLine, fromStock: boolean): string | undefined {
+/**
+ * 줄의 문제. 재고에서 고르는 업무(출고·폐기)만 가용 초과를, 들어오는 업무(반품)만 유통기한을 본다.
+ * excludeExpired(출고): 지난 로트는 나가지 않으므로 가용에서 expiredQty를 뺀 값과 비교.
+ */
+export function lineError(l: CartLine, fromStock: boolean, excludeExpired = false): string | undefined {
   const n = parseQty(l.qty)
   if (n == null) return '0보다 큰 숫자(소수 3자리까지)'
-  if (fromStock && l.available != null && n > l.available) return `가용 ${fmtQty(l.available)}${l.unit}보다 많습니다`
+  if (fromStock && l.available != null) {
+    if (excludeExpired && l.expiredQty) {
+      const limit = Math.round((l.available - l.expiredQty) * 1000) / 1000
+      if (n > limit) return `출고 가능 ${fmtQty(limit)}${l.unit}보다 많습니다 (지난 재고 ${fmtQty(l.expiredQty)}${l.unit} 제외)`
+    } else if (n > l.available) return `가용 ${fmtQty(l.available)}${l.unit}보다 많습니다`
+  }
   if (!fromStock && l.lotTracked && !l.expiresOn) return '유통기한을 고르세요'
   return undefined
 }

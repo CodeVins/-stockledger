@@ -75,6 +75,17 @@ export function parseQty(s: string, allowZero = false): number | null {
   return n > 0 || (allowZero && n === 0) ? n : null
 }
 
+/** 입고를 날짜별로 나눌 때 추가 칸 수량. 빈칸은 0, 하나라도 형식 오류면 null. */
+export function parseExtras(extras: string[]): number[] | null {
+  const ns = extras.map((s) => (s.trim() === '' ? 0 : parseQty(s, true)))
+  return ns.some((n) => n == null) ? null : (ns as number[])
+}
+
+/** 첫 칸(직접 안 고쳤을 때) = 남은 주문 − 추가 칸 합, 0 미만은 0. */
+export function firstDefault(remaining: number, extras: number[]): number {
+  return Math.max(0, Math.round((remaining - extras.reduce((s, n) => s + n, 0)) * 1000) / 1000)
+}
+
 /** "원두 B, 컵 12oz 외 1" — 발주서를 품목으로 알아보게. */
 export function itemsLabel(names: string[], max = 2) {
   if (names.length === 0) return ''
