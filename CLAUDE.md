@@ -46,6 +46,7 @@
 | 2026-12-14 | 매장 전체 처리 내역 `GET /api/ledger`(OWNER·MANAGER)와 인덱스 `idx_ledger_store_time` 추가(V6): 4-1에서 뺀 인덱스지만 이 경로는 매장 원장 최신순 50건이라 필요. 발주서 목록에 `itemNames` |
 | 2026-12-19 | 배포(4-2)는 미루고 7단계 편의 기능 먼저(포트폴리오 목적). 출고·폐기·고객 반품 일괄 API는 전부 아니면 전무(한 트랜잭션·키 하나·`applyAll` 정렬 잠금), 서버는 중복 품목 400(합치기는 화면이 담을 때). 최근 품목은 서버 조회(30일·8개, Claude 판단). 앱 설치는 manifest만(서비스 워커 없음) |
 | 2026-12-19 | 8단계 로트·유통기한 1단계: 로트 = (품목, 창고, 유통기한), 품목별 `lot_tracked` 표시(재고 0일 때만 전환). 출고는 유통기한 빠른 순·오늘 이전 로트 제외(지난 재고뿐이면 409 `EXPIRED_STOCK_ONLY`), 폐기는 로트 지정 또는 빠른 순(지난 것 포함). 이동·실사는 관리 품목이면 409(2단계). 임박 = 3일(Claude 판단) |
+| 2026-12-22 | A5 현재고: 분류 칩(건수 = 현재고 행 수) + 정렬 5가지(이름순 기본·부족한 순·가용 적은 순·유통기한 빠른 순·SKU순)는 서버에서. 부족한 순은 가용÷안전재고 비율(Claude 판단), 보기는 기기 localStorage `stocks.view`에 기억(창고 제외) |
 | 2026-12-22 | A4 발주서 인쇄: 공급처에 보내는 주문서, 브라우저 인쇄(서버 PDF 아님). 금액은 단가 있는 줄만, 합계는 모든 줄에 단가가 있을 때만(아니면 "단가 미정 품목 있음"). 매장 정보(대표자·사업자번호·주소·전화)·창고 주소 추가, 부가세 없음. 인쇄는 OWNER·MANAGER, 확정 이후 상태만 |
 | 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
@@ -64,7 +65,8 @@
 - [x] 8단계 로트·유통기한 1단계 — 구현 2026-12-19, 백엔드 테스트 418개(1개 BENCH 전용 skip), 브라우저 확인(직원, PC 폭: 입고를 날짜 두 개로 나눠 받기·현재고 "지남" 배지·지난 재고뿐일 때 출고 409 안내와 폐기 링크·출고가 빠른 로트부터(원장 유통기한 칸)·홈 카드에서 로트 고른 채 폐기). 품목 관리 표시 잠김은 API로만 확인, 최종 리뷰(별도 검토자): 표시 전환 경합·일괄 지난 재고 품목 이름 수정, main 병합(2026-12-19, 푸시 안 함) ([설계](docs/superpowers/specs/2026-12-19-lot-expiry-design.md), [계획](docs/superpowers/plans/2026-12-19-lot-expiry.md))
 - [x] 8단계 사소한 점 정리 2026-12-22 — 입고 날짜 나누기(첫 칸 기본 = 남은 주문 − 추가 칸 합, 빈 추가 칸 0, 추가 칸 ✕), 출고 줄에 먼저 나갈 유통기한(`/stocks/{id}/lots`)과 지난 재고 뺀 가용으로 검사, `EXPIRED_STOCK_ONLY` 폐기 링크가 지난 재고 있는 첫 줄을 담아 감. 브라우저 확인(사장, PC 폭: 6+4 날짜별 입고·추가 칸 ✕, 출고 "먼저 01/01"·한도 15(지난 2 제외), 409 후 링크로 폐기에 생크림 담김)
 - [x] A4 발주서 인쇄 — 구현 2026-12-22 (브랜치 feature/po-print), 브라우저 확인(사장, PC 폭: 매장 정보 빈 경고·매장 이름만, 내 정보에서 저장 후 보내는 곳, 창고 주소 납품 장소, 단가 일부 빈 → "단가 미정 품목 있음", 0.5×18,333.33=9,167 합계 94,667원, DRAFT·직원은 버튼 없음·직원 주소 직접 입력은 권한 없음). 실제 인쇄 미리보기(Ctrl+P)는 대화상자라 미확인 ([설계](docs/superpowers/specs/2026-12-22-po-print-design.md), [계획](docs/superpowers/plans/2026-12-22-po-print.md))
-- **다음에 이어서 할 일 (2026-12-22 기록)**: A5 현재고 분류 필터·정렬 → B1 단위 환산. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열)는 필요해지면. main은 origin에 푸시됨(2026-12-22, 9b109ca). 푸시는 사용자 승인 후
+- [x] A5 현재고 분류 필터·정렬 — 구현 2026-12-22 (브랜치 feature/stock-filter-sort), 브라우저 확인(사장, PC 폭: 칩 합 61 = 건수, 원두 칩 15건, 부족한 순 비율 순, 가용 순 더 보기 후 61줄 정렬·중복 없음, 유통기한 순 지난 로트 먼저, 새로고침 후 분류·정렬 기억, 없어진 분류 기억 → 전체로, 가용 머리 클릭 ▲; 375px iframe에서 페이지 가로 스크롤 없음·칩 줄만 가로 스크롤) ([설계](docs/superpowers/specs/2026-12-22-stock-filter-sort-design.md), [계획](docs/superpowers/plans/2026-12-22-stock-filter-sort.md))
+- **다음에 이어서 할 일 (2026-12-22 기록)**: B1 단위 환산. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열)는 필요해지면. main은 origin에 푸시됨(2026-12-22, 9b109ca). 푸시는 사용자 승인 후
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -80,7 +82,7 @@
 - 6: CSV 미리보기 중 파일·창고를 바꾸면 늦게 온 응답이 이김(요청 번호로 막을 여지)
 - 6: 기간 밖 출고를 기간 안에 정정하면 사용량이 음수 → "기록 부족" 표시(0으로 자르기)
 - 6: 바코드·SKU 동시 중복 등록은 DB 유니크로 일반 409(기존 SKU와 같은 방식)
-- 6: 권장 문장의 "+7일"(`COVER_DAYS`)이 `format.ts`에 고정, 품목 목록 검색칸 문구가 아직 "이름 또는 SKU"
+- 6: 권장 문장의 "+7일"(`COVER_DAYS`)이 `format.ts`에 고정, 품목 목록 검색칸 문구가 아직 "이름 또는 SKU"(현재고 검색칸은 A5에서 "품목 이름·SKU·바코드"로 고침)
 - 정리: `backend/bin/`(IDE 컴파일 결과물)이 git에 올라가 있음 → `.gitignore`에 `bin/` 추가 + `git rm -r --cached backend/bin`
 - A4: PDF로 저장하면 파일 이름이 앱 제목("재고노트") → 인쇄 화면에서 `document.title = 발주서_#id`
 - A4: 여러 쪽 발주서의 표 머리 반복·쪽 나눔은 실제 인쇄 미리보기로 사람이 확인 필요
@@ -134,7 +136,8 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/disposals` (reason EXPIRED·DAMAGED·OTHER) | 전체 | DISPOSAL (−) |
 | `POST /api/issues/batch`·`/disposals/batch`·`/returns/batch` `{warehouseId, purpose·reason·memo, lines:[{itemId,qty}]}` | 전체 | 7단계. 줄 1~100, 한 트랜잭션 전부 아니면 전무, 201 `{lines:[MovementResponse]}`(요청 순서). 중복 품목 400, 가용 부족 409 message에 품목 이름(`InsufficientStockException`의 itemId) |
 | `POST /api/ledger/{id}/reverse` (memo 선택) | OWNER·MANAGER | 원래 유형, 반대 부호, CORRECTION, 1회만 |
-| `GET /api/stocks?warehouseId=&belowSafety=&keyword=` | 전체 | 현재고(잔액 행 기준, 정책 left join) |
+| `GET /api/stocks?warehouseId=&belowSafety=&keyword=&category=&uncategorized=&sort=` | 전체 | 현재고(잔액 행 기준, 정책 left join). category는 trim 비교, uncategorized와 동시면 400. sort `NAME`(기본)·`SHORTAGE`·`AVAILABLE`·`EXPIRY`·`SKU`, 동점은 창고명·id로 정리 |
+| `GET /api/stocks/categories?warehouseId=&belowSafety=&keyword=` | 전체 | A5. 같은 조건에서 trim한 분류별 행 수 `[{category,count}]`, 이름순·null 맨 뒤 (`StockBalanceRepositoryImpl.baseWhere` 공용) |
 | `GET /api/stocks/{itemId}/ledger?warehouseId=&from=&to=&memberId=` | 전체 | 원장 최신순, 품목·처리자 이름, reversed, 기본 50건 |
 | `GET /api/stocks/recent-items?warehouseId=` | 전체 | 내가 그 창고에서 최근 30일 처리한 활성 품목 최대 8개(`StockRow`), 인덱스 `idx_ledger_store_member_time` |
 | `GET /api/ledger?warehouseId=&from=&to=&memberId=` | OWNER·MANAGER | 매장 전체 최근 처리 내역(같은 쿼리에서 품목 조건만 뺌), 인덱스 `idx_ledger_store_time`(V6) |

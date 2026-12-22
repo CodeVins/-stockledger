@@ -100,3 +100,6 @@ export interface ExpiringLot {
   lotId: number; itemId: number; itemName: string; sku: string; unit: string; warehouseId: number
   warehouseName: string; expiresOn: string; onHand: number; status: ExpiryStatus
 }
+export type StockSort = 'NAME' | 'SHORTAGE' | 'AVAILABLE' | 'EXPIRY' | 'SKU'
+/** 현재고 분류 칩: category null = 분류 없음 */
+export interface CategoryCount { category: string | null; count: number }
