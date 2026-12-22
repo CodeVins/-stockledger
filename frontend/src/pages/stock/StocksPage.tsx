@@ -1,12 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { Sheet, useDebounced } from '../../components/Pickers'
 import { Badge, Button, Card, Empty, Input, Loading, Notice, PageTitle, Qty, Select, Table } from '../../components/ui'
-import { usePaged } from '../../lib/api'
-import { expiryLabel, expiryStatus, expiryTone, todayKst } from '../../lib/format'
-import type { StockRow } from '../../lib/types'
+import { useApi, usePaged } from '../../lib/api'
+import { expiryLabel, expiryStatus, expiryTone, readStockView, stockSortLabel, todayKst, type StockView } from '../../lib/format'
+import type { CategoryCount, StockRow, StockSort } from '../../lib/types'
 import type { Picked } from './MovementPage'
+
+const VIEW_KEY = 'stocks.view'
+
+/** 분류 칩. 고른 칩은 진한 배경 + ✓ 글자(색만으로 구분하지 않음). */
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on}
+      className={on
+        ? 'min-h-11 shrink-0 rounded-full border-2 border-blue-800 bg-blue-800 px-4 font-bold whitespace-nowrap text-white'
+        : 'min-h-11 shrink-0 rounded-full border-2 border-slate-400 bg-white px-4 font-bold whitespace-nowrap text-slate-900 hover:border-blue-700'}>
+      {on && '✓ '}{children}
+    </button>
+  )
+}
 
 const isBelow = (r: StockRow) => r.safetyStock != null && r.available < r.safetyStock
 
@@ -21,11 +35,42 @@ export default function StocksPage() {
   const navigate = useNavigate()
   const [warehouseId, setWarehouseId] = useState<string>(() => (isManager ? '' : String(current?.id ?? '')))
   const [keyword, setKeyword] = useState('')
-  const [below, setBelow] = useState(false)
+  const [view, setViewState] = useState<StockView>(() => {
+    try { return readStockView(localStorage.getItem(VIEW_KEY)) } catch { return readStockView(null) }
+  })
+  const setView = (p: Partial<StockView>) => {
+    const next = { ...view, ...p }
+    setViewState(next)
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(next)) } catch { /* 저장 못 해도 화면은 그대로 */ }
+  }
+  const { category, uncategorized, sort, below } = view
   const [sheet, setSheet] = useState<StockRow>()
   const q = useDebounced(keyword)
+  const base = { warehouseId, keyword: q, belowSafety: below || undefined }
   const { rows, loading, error, total, hasMore, more } = usePaged<StockRow>('/stocks',
-    { warehouseId, keyword: q, belowSafety: below || undefined })
+    { ...base, sort, category: category ?? undefined, uncategorized: uncategorized || undefined })
+  const cats = useApi<CategoryCount[]>('/stocks/categories', base)
+  const allCount = cats.data?.reduce((s, c) => s + c.count, 0)
+  const filtered = category != null || uncategorized
+
+  // 화면을 열 때 기억된 분류가 칩 목록에 없으면(분류 변경 등) 전체로 — 0건 화면에 갇히지 않게.
+  // 처음 한 번만: 검색어를 치는 중에 고른 분류가 몰래 풀리면 안 되므로
+  const checked = useRef(false)
+  useEffect(() => {
+    if (!cats.data || checked.current) return
+    checked.current = true
+    if (!filtered) return
+    const exists = uncategorized ? cats.data.some((c) => c.category == null) : cats.data.some((c) => c.category === category)
+    if (!exists) setView({ category: null, uncategorized: false })
+  }, [cats.data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** PC 표 머리: 누르면 그 기준으로 정렬, 지금 기준이면 ▲ */
+  const sortHead = (label: string, s: StockSort) => (
+    <button type="button" className="font-bold underline-offset-4 hover:underline" onClick={() => setView({ sort: s })}
+      aria-label={`${label} 기준 정렬`}>
+      {label}{sort === s && ' ▲'}
+    </button>
+  )
 
   const go = (path: string, r: StockRow) => {
     const picked: Picked = {
@@ -42,15 +87,34 @@ export default function StocksPage() {
         현재고
       </PageTitle>
 
-      <Card className="mb-4 grid gap-3 md:grid-cols-[2fr_1fr_auto] md:items-center">
-        <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
-        <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} aria-label="창고">
-          <option value="">전체 창고</option>
-          {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-        </Select>
-        <label className="flex min-h-12 items-center gap-2 font-bold">
-          <input type="checkbox" className="size-6" checked={below} onChange={(e) => setBelow(e.target.checked)} />
-          미달만 보기
+      <Card className="mb-4 grid gap-3">
+        <div className="grid gap-3 md:grid-cols-[2fr_1fr_auto] md:items-center">
+          <Input type="search" placeholder="품목 이름·SKU·바코드" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
+          <Select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} aria-label="창고">
+            <option value="">전체 창고</option>
+            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </Select>
+          <label className="flex min-h-12 items-center gap-2 font-bold">
+            <input type="checkbox" className="size-6" checked={below} onChange={(e) => setView({ below: e.target.checked })} />
+            미달만 보기
+          </label>
+        </div>
+        {/* 분류 칩: 휴대폰에서는 이 줄만 가로로 밀어 본다 */}
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="분류">
+          <Chip on={!filtered} onClick={() => setView({ category: null, uncategorized: false })}>전체{allCount != null && ` ${allCount}`}</Chip>
+          {cats.data?.map((c) => c.category == null ? (
+            <Chip key="none" on={uncategorized} onClick={() => setView({ category: null, uncategorized: true })}>분류 없음 {c.count}</Chip>
+          ) : (
+            <Chip key={c.category} on={category === c.category} onClick={() => setView({ category: c.category, uncategorized: false })}>
+              {c.category} {c.count}
+            </Chip>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 font-bold">
+          정렬
+          <Select value={sort} onChange={(e) => setView({ sort: e.target.value as StockSort })} aria-label="정렬" className="md:w-56">
+            {(Object.keys(stockSortLabel) as StockSort[]).map((s) => <option key={s} value={s}>{stockSortLabel[s]}</option>)}
+          </Select>
         </label>
       </Card>
 
@@ -58,7 +122,7 @@ export default function StocksPage() {
       <p className="mb-2 font-bold text-slate-700">{total}건 · 줄을 누르면 출고·폐기·반품</p>
 
       {loading && rows.length === 0 ? <Loading /> : rows.length === 0 ? (
-        <Empty>{below ? '안전재고 미달 품목이 없습니다.' : '재고 기록이 없습니다. 초기 재고를 등록하거나 입고를 받아 주세요.'}</Empty>
+        <Empty>{filtered ? '이 분류에 재고가 없습니다.' : below ? '안전재고 미달 품목이 없습니다.' : '재고 기록이 없습니다. 초기 재고를 등록하거나 입고를 받아 주세요.'}</Empty>
       ) : (
         <>
           {/* 휴대폰: 카드 */}
@@ -86,7 +150,8 @@ export default function StocksPage() {
 
           {/* PC: 표 */}
           <div className="hidden md:block">
-            <Table head={['품목', 'SKU', '창고', '실재고', '할당', '가용', '오는 중', '안전재고', '상태', '']}>
+            <Table head={[sortHead('품목', 'NAME'), sortHead('SKU', 'SKU'), '창고', '실재고', '할당', sortHead('가용', 'AVAILABLE'),
+              '오는 중', sortHead('안전재고', 'SHORTAGE'), sortHead('상태', 'SHORTAGE'), '']}>
               {rows.map((r) => (
                 <tr key={`${r.itemId}-${r.warehouseId}`} className={isBelow(r) ? '!bg-red-50' : ''}>
                   <td className="font-bold">{r.itemName}</td>

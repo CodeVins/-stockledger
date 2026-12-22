@@ -1,5 +1,6 @@
 package com.stockledger.domain.stock;
 
+import com.stockledger.domain.stock.dto.CategoryCount;
 import com.stockledger.domain.stock.dto.ExpiringLotRow;
 import com.stockledger.domain.stock.dto.LedgerRow;
 import com.stockledger.domain.stock.dto.LotRow;
@@ -30,12 +31,19 @@ public class StockQueryController {
     private final StockQueryService queryService;
     private final LotQueryService lotQueryService;
 
-    /** 현재고 목록. 정렬은 SKU, 창고명 고정. */
+    /** 현재고 목록. 분류(category·uncategorized)로 거르고 sort(기본 NAME)로 정렬. */
     @GetMapping("/stocks")
     public PageResponse<StockRow> stocks(@AuthenticationPrincipal LoginMember me,
                                          @ParameterObject StockSearchCondition cond,
                                          @ParameterObject Pageable pageable) {
         return queryService.stocks(me.storeId(), cond, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+    }
+
+    /** 현재고 분류 칩: /stocks와 같은 조건(창고·미달·검색어)에서 분류별 건수. category·uncategorized·sort는 무시. */
+    @GetMapping("/stocks/categories")
+    public List<CategoryCount> categories(@AuthenticationPrincipal LoginMember me,
+                                          @ParameterObject StockSearchCondition cond) {
+        return queryService.categoryCounts(me.storeId(), cond);
     }
 
     /** 내가 이 창고에서 최근 처리한 품목(출고·폐기·반품 화면의 바로가기). */

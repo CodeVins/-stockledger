@@ -1,4 +1,4 @@
-import type { LedgerReason, LedgerType, CountStatus, PoStatus, ReorderSuggestion, Role, TransferStatus } from './types'
+import type { LedgerReason, LedgerType, CountStatus, PoStatus, ReorderSuggestion, StockSort, Role, TransferStatus } from './types'
 
 export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -84,6 +84,31 @@ export function parseExtras(extras: string[]): number[] | null {
 /** 첫 칸(직접 안 고쳤을 때) = 남은 주문 − 추가 칸 합, 0 미만은 0. */
 export function firstDefault(remaining: number, extras: number[]): number {
   return Math.max(0, Math.round((remaining - extras.reduce((s, n) => s + n, 0)) * 1000) / 1000)
+}
+
+export const stockSortLabel: Record<StockSort, string> = {
+  NAME: '이름순', SHORTAGE: '부족한 순', AVAILABLE: '가용 적은 순', EXPIRY: '유통기한 빠른 순', SKU: 'SKU순',
+}
+
+/** 현재고 화면에서 기기에 기억하는 보기(창고는 작업 창고 규칙이 따로 있어 빼고). */
+export type StockView = { category: string | null; uncategorized: boolean; sort: StockSort; below: boolean }
+
+/** 기억값 읽기. 없거나 깨졌거나 모르는 정렬이면 그 칸만 기본값. */
+export function readStockView(raw: string | null): StockView {
+  const def: StockView = { category: null, uncategorized: false, sort: 'NAME', below: false }
+  let v: Partial<Record<keyof StockView, unknown>>
+  try {
+    v = raw ? JSON.parse(raw) : {}
+  } catch {
+    return def
+  }
+  if (!v || typeof v !== 'object') return def
+  return {
+    category: typeof v.category === 'string' && v.category ? v.category : null,
+    uncategorized: v.uncategorized === true,
+    sort: typeof v.sort === 'string' && v.sort in stockSortLabel ? (v.sort as StockSort) : 'NAME',
+    below: v.below === true,
+  }
 }
 
 /** 발주서 인쇄는 확정 이후만. 작성 중·취소된 발주서가 주문서로 나가지 않게. */
