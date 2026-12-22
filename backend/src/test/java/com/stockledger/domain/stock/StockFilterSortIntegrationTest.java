@@ -151,6 +151,45 @@ class StockFilterSortIntegrationTest {
         assertThat(seen).hasSize(7);
     }
 
+    private List<String> chips(Owner o, String query) throws Exception {
+        List<String> out = new ArrayList<>();
+        getJson(mvc, o.token(), "/api/stocks/categories?" + query, 200)
+                .forEach(c -> out.add((c.get("category").isNull() ? "null" : c.get("category").asText()) + ":" + c.get("count").asLong()));
+        return out;
+    }
+
+    @Test
+    void 분류_칩_숫자_공백묶음_null_맨뒤() throws Exception {
+        Owner o = categoryData();
+        assertThat(chips(o, "")).containsExactly("원두:2", "유제품:1", "null:1");
+        assertThat(getJson(mvc, o.token(), "/api/stocks", 200).get("totalElements").asLong()).isEqualTo(4);
+    }
+
+    @Test
+    void 분류_칩은_창고와_미달_조건을_따름() throws Exception {
+        Owner o = signup(mvc);
+        long w1 = createWarehouse(mvc, o.token(), "1호점");
+        long w2 = createWarehouse(mvc, o.token(), "창고");
+        long sup = createSupplier(mvc, o.token(), "공급");
+        long a = stocked(o, w1, "A", "원두A", "원두", "1");
+        stocked(o, w1, "B", "원두B", "원두", "5");
+        openStock(mvc, o.token(), a, w2, "1");
+        policy(o, a, w1, sup, "10");
+
+        assertThat(chips(o, "")).containsExactly("원두:3");
+        assertThat(chips(o, "warehouseId=" + w1)).containsExactly("원두:2");
+        assertThat(chips(o, "belowSafety=true")).containsExactly("원두:1");
+    }
+
+    @Test
+    void 다른_매장_분류_안_섞임() throws Exception {
+        Owner a = signup(mvc);
+        Owner b = signup(mvc);
+        stocked(b, createWarehouse(mvc, b.token(), "B점"), "X", "원두X", "원두", "1");
+        stocked(a, createWarehouse(mvc, a.token(), "A점"), "Y", "우유Y", "유제품", "1");
+        assertThat(chips(a, "")).containsExactly("유제품:1");
+    }
+
     @Test
     void 모르는_정렬값_400() throws Exception {
         Owner o = signup(mvc);

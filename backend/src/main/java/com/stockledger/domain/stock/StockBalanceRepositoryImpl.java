@@ -20,6 +20,7 @@ import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.stockledger.domain.stock.dto.CategoryCount;
 import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
 import com.stockledger.domain.stock.dto.StockSort;
@@ -66,6 +67,15 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
 
         return PageableExecutionUtils.getPage(content, pageable,
                 () -> joined(queryFactory.select(stockBalance.count())).where(where).fetchOne());
+    }
+
+    @Override
+    public List<CategoryCount> categoryCounts(Long storeId, StockSearchCondition cond) {
+        return joined(queryFactory.select(Projections.constructor(CategoryCount.class, CATEGORY, stockBalance.count())))
+                .where(baseWhere(storeId, cond))
+                .groupBy(CATEGORY)
+                .orderBy(CATEGORY.asc().nullsLast())
+                .fetch();
     }
 
     private static final NumberExpression<BigDecimal> AVAILABLE = stockBalance.onHand.subtract(stockBalance.allocated);

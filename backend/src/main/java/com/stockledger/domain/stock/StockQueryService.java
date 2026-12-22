@@ -1,6 +1,7 @@
 package com.stockledger.domain.stock;
 
 import com.stockledger.domain.item.ItemService;
+import com.stockledger.domain.stock.dto.CategoryCount;
 import com.stockledger.domain.stock.dto.LedgerRow;
 import com.stockledger.domain.stock.dto.LedgerSearchCondition;
 import com.stockledger.domain.stock.dto.StockRow;
@@ -43,6 +44,10 @@ public class StockQueryService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "분류와 '분류 없음'은 함께 고를 수 없습니다.");
         }
         return PageResponse.from(balanceRepository.search(storeId, cond, pageable));
+    }
+
+    public List<CategoryCount> categoryCounts(Long storeId, StockSearchCondition cond) {
+        return balanceRepository.categoryCounts(storeId, cond);
     }
 
     public PageResponse<LedgerRow> ledger(Long storeId, Long itemId, LedgerSearchCondition cond, Pageable pageable) {
