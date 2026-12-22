@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { Button, Loading, Notice } from '../../components/ui'
 import { useApi } from '../../lib/api'
-import { fmtQty, fmtWon, poAmounts } from '../../lib/format'
+import { canPrintPo, fmtQty, fmtWon, poAmounts } from '../../lib/format'
 import type { PoDetail, StoreInfo } from '../../lib/types'
 
 /** KST yyyy-MM-dd */
@@ -21,6 +21,15 @@ export default function PurchaseOrderPrintPage() {
 
   const p = po.data
   const s = store.data
+  // 주소로 직접 들어오거나 열어 둔 사이 취소돼도 작성 중·취소 발주서는 주문서로 그리지 않는다
+  if (!canPrintPo(p.status)) {
+    return (
+      <div className="mx-auto max-w-xl p-4">
+        <Notice kind="warn">작성 중이거나 취소된 발주서는 인쇄할 수 없습니다. 확정(주문)한 뒤 인쇄해 주세요.</Notice>
+        <Link to={`/purchase-orders/${p.id}`} className="font-bold text-blue-800 underline">발주서로 돌아가기</Link>
+      </div>
+    )
+  }
   const { amounts, total } = poAmounts(p.lines)
   const profileEmpty = !s.representative && !s.businessNo && !s.address && !s.phone
 
@@ -88,15 +97,14 @@ export default function PurchaseOrderPrintPage() {
                 <td className="border border-black px-2 py-1 text-right tabular-nums">{amounts[i] == null ? '' : fmtWon(amounts[i] as number)}</td>
               </tr>
             ))}
-          </tbody>
-          <tfoot>
+            {/* 합계는 tbody 마지막 줄: tfoot이면 브라우저가 쪽마다 반복해 쪽 소계로 오해된다 */}
             <tr>
               <td colSpan={6} className="border border-black px-2 py-1 text-right font-bold">합계</td>
               <td className="border border-black px-2 py-1 text-right font-bold tabular-nums">
                 {total == null ? '단가 미정 품목 있음' : `${fmtWon(total)}원`}
               </td>
             </tr>
-          </tfoot>
+          </tbody>
         </table>
 
         {p.memo && <p className="mt-4"><b>메모</b> {p.memo}</p>}

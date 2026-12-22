@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, firstDefault, fmtWon, itemsLabel, parseExtras, parseQty, poAmounts, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, parseExtras, parseQty, poAmounts, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -110,5 +110,10 @@ assert.deepEqual(poAmounts([{ orderedQty: 10, unitPrice: 18000 }, { orderedQty: 
 assert.equal(poAmounts([{ orderedQty: 0.5, unitPrice: 18333.33 }]).amounts[0], 9167)
 assert.equal(poAmounts([{ orderedQty: 3, unitPrice: 0.1 }]).total, 0)
 assert.equal(fmtWon(1234567), '1,234,567')
+
+
+// 발주서 인쇄: 확정 이후만(작성 중·취소는 주문서로 나가면 안 됨)
+assert.deepEqual((['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELED'] as const).map(canPrintPo),
+  [false, true, true, true, true, false])
 
 console.log('lib checks ok')

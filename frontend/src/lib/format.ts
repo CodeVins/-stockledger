@@ -86,7 +86,10 @@ export function firstDefault(remaining: number, extras: number[]): number {
   return Math.max(0, Math.round((remaining - extras.reduce((s, n) => s + n, 0)) * 1000) / 1000)
 }
 
-const wonFmt = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
+/** 발주서 인쇄는 확정 이후만. 작성 중·취소된 발주서가 주문서로 나가지 않게. */
+export const canPrintPo = (s: PoStatus) => s === 'ORDERED' || s === 'PARTIALLY_RECEIVED' || s === 'RECEIVED' || s === 'CLOSED'
+
+const wonFmt =new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
 /** "1,234,567" (원 단위) */
 export const fmtWon = (n: number) => wonFmt.format(n)
 
