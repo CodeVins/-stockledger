@@ -31,3 +31,20 @@ input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
+
+/* 발주서 인쇄: A4, 표 머리는 쪽마다 반복, 줄은 쪽 경계에서 자르지 않음 */
+@page {
+  size: A4;
+  margin: 15mm;
+}
+@media print {
+  body {
+    background: white;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+  }
+}

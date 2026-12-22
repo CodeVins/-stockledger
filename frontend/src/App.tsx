@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage'
 import { Forbidden, MenuPage, MePage } from './pages/MePages'
 import LedgerPage from './pages/stock/LedgerPage'
 import MovementPage from './pages/stock/MovementPage'
+import PurchaseOrderPrintPage from './pages/purchase/PurchaseOrderPrintPage'
 import OpeningPage from './pages/stock/OpeningPage'
 import StocksPage from './pages/stock/StocksPage'
 import { ItemDetailPage, ItemsPage, MembersPage, SuppliersPage, WarehousesPage } from './pages/master/MasterPages'
@@ -39,6 +40,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
+          {/* 인쇄 화면은 메뉴(Layout) 없이 종이 모양만 */}
+          <Route path="/purchase-orders/:id/print" element={<RequireLogin><Manager><PurchaseOrderPrintPage /></Manager></RequireLogin>} />
           <Route element={<RequireLogin><Layout /></RequireLogin>}>
             <Route path="/" element={<HomePage />} />
             <Route path="/move/issue" element={<MovementPage key="issue" kind="issue" />} />

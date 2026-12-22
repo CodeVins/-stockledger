@@ -98,4 +98,17 @@ class WarehouseIntegrationTest {
         JsonNode res = postJson(mvc, a.token(), "/api/warehouses", Map.of("name", "x", "type", "SHOP"), 400);
         assertThat(res.get("code").asText()).isEqualTo("INVALID_INPUT");
     }
+
+    @Test
+    void 주소_등록_유지_지우기() throws Exception {
+        Owner owner = signup(mvc);
+        JsonNode created = postJson(mvc, owner.token(), "/api/warehouses",
+                Map.of("name", "1호점", "type", "STORE", "address", "서울시 1"), 201);
+        assertThat(created.get("address").asText()).isEqualTo("서울시 1");
+        String url = "/api/warehouses/" + created.get("id").asLong();
+
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("name", "본점"), 200).get("address").asText())
+                .isEqualTo("서울시 1");
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("address", ""), 200).get("address").isNull()).isTrue();
+    }
 }

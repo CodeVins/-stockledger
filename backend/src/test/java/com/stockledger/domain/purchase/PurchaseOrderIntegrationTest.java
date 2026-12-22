@@ -307,4 +307,21 @@ class PurchaseOrderIntegrationTest {
             throw new IllegalStateException(e);
         }
     }
+
+    @Test
+    void 상세에_공급처_연락처_창고_주소_단위() throws Exception {
+        Owner owner = signup(mvc);
+        Long sup = postJson(mvc, owner.token(), "/api/suppliers",
+                Map.of("name", "연락처공급", "leadTimeDays", 1, "contact", "010-1"), 201).get("id").asLong();
+        Long wh = postJson(mvc, owner.token(), "/api/warehouses",
+                Map.of("name", "주소창고", "type", "STORE", "address", "서울시 2"), 201).get("id").asLong();
+        Long item = createItem(mvc, owner.token(), "U-1", "단위품목");
+        Long poId = postJson(mvc, owner.token(), "/api/purchase-orders", Map.of("supplierId", sup, "warehouseId", wh,
+                "lines", List.of(Map.of("itemId", item, "qty", 3))), 201).get("id").asLong();
+
+        JsonNode d = getJson(mvc, owner.token(), "/api/purchase-orders/" + poId, 200);
+        assertThat(d.get("supplierContact").asText()).isEqualTo("010-1");
+        assertThat(d.get("warehouseAddress").asText()).isEqualTo("서울시 2");
+        assertThat(d.get("lines").get(0).get("unit").asText()).isEqualTo("kg");
+    }
 }

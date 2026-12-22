@@ -236,22 +236,23 @@ const whType: Record<WarehouseType, string> = { STORE: '매장', WAREHOUSE: '보
 export function WarehousesPage() {
   const { reloadWarehouses } = useSession()
   const { data, error, loading, reload } = useApi<Warehouse[]>('/warehouses')
-  const [form, setForm] = useState<{ id?: number; name: string; type: WarehouseType; active: boolean }>()
+  const [form, setForm] = useState<{ id?: number; name: string; type: WarehouseType; active: boolean; address: string }>()
   const after = () => { reload(); reloadWarehouses() }
 
   return (
     <>
-      <PageTitle actions={<Button onClick={() => setForm({ name: '', type: 'STORE', active: true })}>+ 창고 추가</Button>}>창고 · 매장</PageTitle>
+      <PageTitle actions={<Button onClick={() => setForm({ name: '', type: 'STORE', active: true, address: '' })}>+ 창고 추가</Button>}>창고 · 매장</PageTitle>
       {error && <Notice kind="error">{error}</Notice>}
       {loading && !data ? <Loading /> : !data?.length ? (
         <Notice kind="warn">아직 창고가 없습니다. 물건을 두는 곳(매장, 창고)을 먼저 추가해 주세요.</Notice>
       ) : (
-        <Table head={['', '이름', '종류', '상태']}>
+        <Table head={['', '이름', '종류', '주소', '상태']}>
           {data.map((w) => (
             <tr key={w.id}>
-              <td><Button variant="neutral" onClick={() => setForm({ id: w.id, name: w.name, type: w.type, active: w.active })}>수정</Button></td>
+              <td><Button variant="neutral" onClick={() => setForm({ id: w.id, name: w.name, type: w.type, active: w.active, address: w.address ?? '' })}>수정</Button></td>
               <td className="font-bold">{w.name}</td>
               <td>{whType[w.type]}</td>
+              <td>{w.address ?? '-'}</td>
               <td><ActiveBadge active={w.active} /></td>
             </tr>
           ))}
@@ -259,10 +260,13 @@ export function WarehousesPage() {
       )}
       {form && (
         <FormSheet title={form.id ? '창고 수정' : '창고 추가'} onClose={() => setForm(undefined)} valid={!!form.name.trim()}
-          save={() => (form.id ? api.patch(`/warehouses/${form.id}`, form) : api.post('/warehouses', { name: form.name, type: form.type })).then(after)}>
+          save={() => (form.id ? api.patch(`/warehouses/${form.id}`, form) : api.post('/warehouses', { name: form.name, type: form.type, address: form.address })).then(after)}>
           <Field label="이름"><Input required maxLength={50} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="종류">
             <Choice value={form.type} onChange={(type) => setForm({ ...form, type })} options={[['STORE', '매장'], ['WAREHOUSE', '보관 창고']]} />
+          </Field>
+          <Field label="주소 (선택)" hint="발주서의 납품 장소로 찍힙니다">
+            <Input maxLength={200} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           </Field>
           {form.id && <ActiveToggle value={form.active} onChange={(active) => setForm({ ...form, active })} />}
         </FormSheet>

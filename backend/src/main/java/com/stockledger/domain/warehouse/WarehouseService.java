@@ -28,7 +28,7 @@ public class WarehouseService {
     public WarehouseResponse create(Long storeId, WarehouseCreateRequest req) {
         String name = req.name().trim();
         assertNameAvailable(storeId, name);
-        return WarehouseResponse.from(warehouseRepository.save(new Warehouse(storeId, name, req.type())));
+        return WarehouseResponse.from(warehouseRepository.save(new Warehouse(storeId, name, req.type(), req.address())));
     }
 
     @Transactional
@@ -38,7 +38,7 @@ public class WarehouseService {
         if (name != null && !name.equals(w.getName())) {
             assertNameAvailable(storeId, name);
         }
-        w.update(name, req.type(), req.active());
+        w.update(name, req.type(), req.active(), req.address());
         return WarehouseResponse.from(w);
     }
 

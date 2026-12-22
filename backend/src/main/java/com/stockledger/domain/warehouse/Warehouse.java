@@ -1,5 +1,6 @@
 package com.stockledger.domain.warehouse;
 
+import com.stockledger.domain.store.Store;
 import com.stockledger.global.common.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -34,14 +35,22 @@ public class Warehouse extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean active = true;
 
-    public Warehouse(Long storeId, String name, WarehouseType type) {
+    /** 납품 장소(발주서 인쇄). 선택 입력 */
+    @Column(length = 200)
+    private String address;
+
+    public Warehouse(Long storeId, String name, WarehouseType type, String address) {
         this.storeId = storeId;
         this.name = name;
         this.type = type;
+        this.address = Store.blankToNull(address);
     }
 
-    /** null인 값은 그대로 둔다. */
-    public void update(String name, WarehouseType type, Boolean active) {
+    /** null인 값은 그대로 둔다. address는 공백뿐이면 지운다. */
+    public void update(String name, WarehouseType type, Boolean active, String address) {
+        if (address != null) {
+            this.address = Store.blankToNull(address);
+        }
         if (name != null) {
             this.name = name;
         }
