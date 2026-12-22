@@ -7,6 +7,8 @@ import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
 import com.stockledger.domain.warehouse.WarehouseService;
 import com.stockledger.global.common.PageResponse;
+import com.stockledger.global.exception.BusinessException;
+import com.stockledger.global.exception.ErrorCode;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +39,9 @@ public class StockQueryService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     public PageResponse<StockRow> stocks(Long storeId, StockSearchCondition cond, Pageable pageable) {
+        if (Boolean.TRUE.equals(cond.uncategorized()) && StringUtils.hasText(cond.category())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "분류와 '분류 없음'은 함께 고를 수 없습니다.");
+        }
         return PageResponse.from(balanceRepository.search(storeId, cond, pageable));
     }
 

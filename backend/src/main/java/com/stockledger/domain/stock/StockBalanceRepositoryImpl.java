@@ -6,17 +6,27 @@ import static com.stockledger.domain.stock.QStockBalance.stockBalance;
 import static com.stockledger.domain.stock.QStockLot.stockLot;
 import static com.stockledger.domain.warehouse.QWarehouse.warehouse;
 
+import com.querydsl.core.types.ExpressionUtils;
+import com.querydsl.core.types.Order;
+import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
+import com.querydsl.core.types.SubQueryExpression;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.stockledger.domain.stock.dto.StockRow;
 import com.stockledger.domain.stock.dto.StockSearchCondition;
+import com.stockledger.domain.stock.dto.StockSort;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -37,31 +47,67 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
 
     @Override
     public Page<StockRow> search(Long storeId, StockSearchCondition cond, Pageable pageable) {
-        NumberExpression<BigDecimal> available = stockBalance.onHand.subtract(stockBalance.allocated);
-        BooleanExpression[] where = {
-                stockBalance.storeId.eq(storeId),
-                cond.warehouseId() == null ? null : stockBalance.warehouseId.eq(cond.warehouseId()),
-                keywordContains(cond.keyword()),
-                Boolean.TRUE.equals(cond.belowSafety())
-                        ? stockPolicy.safetyStock.isNotNull().and(available.lt(stockPolicy.safetyStock))
-                        : null
-        };
+        Predicate where = ExpressionUtils.allOf(baseWhere(storeId, cond), categoryWhere(cond));
+        SubQueryExpression<LocalDate> nextExpiry = JPAExpressions.select(stockLot.expiresOn.min()).from(stockLot)
+                .where(sameLot(), stockLot.onHand.gt(BigDecimal.ZERO));
 
         List<StockRow> content = joined(queryFactory.select(Projections.constructor(StockRow.class,
                         item.id, item.sku, item.name, item.unit, warehouse.id, warehouse.name,
-                        stockBalance.onHand, stockBalance.allocated, available, stockBalance.inTransit,
+                        stockBalance.onHand, stockBalance.allocated, AVAILABLE, stockBalance.inTransit,
                         stockPolicy.safetyStock, item.lotTracked,
-                        JPAExpressions.select(stockLot.expiresOn.min()).from(stockLot).where(sameLot(), stockLot.onHand.gt(BigDecimal.ZERO)),
+                        nextExpiry,
                         JPAExpressions.select(stockLot.onHand.sum().coalesce(BigDecimal.ZERO)).from(stockLot)
                                 .where(sameLot(), stockLot.expiresOn.lt(LocalDate.now(KST))))))
                 .where(where)
-                .orderBy(item.sku.asc(), warehouse.name.asc())
+                .orderBy(order(cond.sort(), nextExpiry))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
 
         return PageableExecutionUtils.getPage(content, pageable,
                 () -> joined(queryFactory.select(stockBalance.count())).where(where).fetchOne());
+    }
+
+    private static final NumberExpression<BigDecimal> AVAILABLE = stockBalance.onHand.subtract(stockBalance.allocated);
+    private static final StringExpression CATEGORY = item.category.trim();
+
+    /** 분류 조건을 뺀 공통 조건(현재고 목록과 분류별 건수가 같이 쓴다). */
+    private Predicate baseWhere(Long storeId, StockSearchCondition cond) {
+        return ExpressionUtils.allOf(
+                stockBalance.storeId.eq(storeId),
+                cond.warehouseId() == null ? null : stockBalance.warehouseId.eq(cond.warehouseId()),
+                keywordContains(cond.keyword()),
+                Boolean.TRUE.equals(cond.belowSafety())
+                        ? stockPolicy.safetyStock.isNotNull().and(AVAILABLE.lt(stockPolicy.safetyStock))
+                        : null);
+    }
+
+    private static BooleanExpression categoryWhere(StockSearchCondition cond) {
+        if (Boolean.TRUE.equals(cond.uncategorized())) {
+            return item.category.isNull();
+        }
+        return StringUtils.hasText(cond.category()) ? CATEGORY.eq(cond.category().trim()) : null;
+    }
+
+    /** 정렬 키 뒤에 이름(SKU 정렬은 SKU)·창고 이름·id로 동점 정리. */
+    private static OrderSpecifier<?>[] order(StockSort sort, SubQueryExpression<LocalDate> nextExpiry) {
+        List<OrderSpecifier<?>> o = new ArrayList<>();
+        switch (sort == null ? StockSort.NAME : sort) {
+            case SHORTAGE -> {
+                BooleanExpression hasSafety = stockPolicy.safetyStock.gt(BigDecimal.ZERO);
+                o.add(new CaseBuilder().when(hasSafety).then(0).otherwise(1).asc());
+                o.add(new CaseBuilder().when(hasSafety).then(AVAILABLE.divide(stockPolicy.safetyStock))
+                        .otherwise(Expressions.nullExpression(BigDecimal.class)).asc().nullsLast());
+            }
+            case AVAILABLE -> o.add(AVAILABLE.asc());
+            case EXPIRY -> o.add(new OrderSpecifier<>(Order.ASC, nextExpiry, OrderSpecifier.NullHandling.NullsLast));
+            default -> { }
+        }
+        o.add(sort == StockSort.SKU ? item.sku.asc() : item.name.asc());
+        o.add(warehouse.name.asc());
+        o.add(item.id.asc());
+        o.add(warehouse.id.asc());
+        return o.toArray(OrderSpecifier[]::new);
     }
 
     private static BooleanExpression sameLot() {

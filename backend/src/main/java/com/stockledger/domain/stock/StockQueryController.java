@@ -30,7 +30,7 @@ public class StockQueryController {
     private final StockQueryService queryService;
     private final LotQueryService lotQueryService;
 
-    /** 현재고 목록. 정렬은 SKU, 창고명 고정. */
+    /** 현재고 목록. 분류(category·uncategorized)로 거르고 sort(기본 NAME)로 정렬. */
     @GetMapping("/stocks")
     public PageResponse<StockRow> stocks(@AuthenticationPrincipal LoginMember me,
                                          @ParameterObject StockSearchCondition cond,
