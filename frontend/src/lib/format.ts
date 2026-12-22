@@ -86,6 +86,24 @@ export function firstDefault(remaining: number, extras: number[]): number {
   return Math.max(0, Math.round((remaining - extras.reduce((s, n) => s + n, 0)) * 1000) / 1000)
 }
 
+const wonFmt = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 })
+/** "1,234,567" (원 단위) */
+export const fmtWon = (n: number) => wonFmt.format(n)
+
+/**
+ * 발주서 금액. 단가 있는 줄만 금액(원 단위 반올림), 합계는 모든 줄에 단가가 있을 때만(아니면 null).
+ * 수량 소수 3자리 × 단가 소수 2자리를 정수로 곱해 부동소수 오차를 피한다.
+ */
+export function poAmounts(lines: { orderedQty: number; unitPrice: number | null }[]): { amounts: (number | null)[]; total: number | null } {
+  const amounts = lines.map((l) => {
+    if (l.unitPrice == null) return null
+    const n = Math.round(l.orderedQty * 1000) * Math.round(l.unitPrice * 100) // 1/100000원
+    return Math.floor((n + 50000) / 100000)
+  })
+  const total = amounts.some((a) => a == null) ? null : amounts.reduce<number>((s, a) => s + (a as number), 0)
+  return { amounts, total }
+}
+
 /** "원두 B, 컵 12oz 외 1" — 발주서를 품목으로 알아보게. */
 export function itemsLabel(names: string[], max = 2) {
   if (names.length === 0) return ''

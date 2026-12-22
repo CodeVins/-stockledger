@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, firstDefault, itemsLabel, parseExtras, parseQty, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, fmtWon, itemsLabel, parseExtras, parseQty, poAmounts, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -102,5 +102,13 @@ assert.equal(parseExtras(['x']), null)
 assert.equal(firstDefault(10, [0, 2.5]), 7.5)
 assert.equal(firstDefault(10, [12]), 0)
 assert.equal(firstDefault(0.3, [0.1]), 0.2)
+
+
+// 발주서 금액: 단가 있는 줄만 금액, 합계는 모든 줄에 단가가 있을 때만, 원 단위 반올림(정수 계산)
+assert.deepEqual(poAmounts([{ orderedQty: 10, unitPrice: 18000 }, { orderedQty: 2, unitPrice: 500 }]), { amounts: [180000, 1000], total: 181000 })
+assert.deepEqual(poAmounts([{ orderedQty: 10, unitPrice: 18000 }, { orderedQty: 2, unitPrice: null }]), { amounts: [180000, null], total: null })
+assert.equal(poAmounts([{ orderedQty: 0.5, unitPrice: 18333.33 }]).amounts[0], 9167)
+assert.equal(poAmounts([{ orderedQty: 3, unitPrice: 0.1 }]).total, 0)
+assert.equal(fmtWon(1234567), '1,234,567')
 
 console.log('lib checks ok')

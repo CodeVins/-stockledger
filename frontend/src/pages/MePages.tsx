@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useSession } from '../auth/Session'
 import { useMenu } from '../components/Layout'
 import { Button, Card, Field, Input, Notice, PageTitle } from '../components/ui'
-import { api, errorMessage } from '../lib/api'
+import { api, errorMessage, useApi } from '../lib/api'
+import type { StoreInfo } from '../lib/types'
 import { roleLabel } from '../lib/format'
 
 export function MePage() {
@@ -53,8 +54,57 @@ export function MePage() {
           <Button type="submit" disabled={busy}>바꾸기</Button>
         </form>
       </Card>
+      {me?.role === 'OWNER' && <StoreCard />}
       <Button variant="neutral" size="lg" className="w-full md:w-auto" onClick={logout}>로그아웃</Button>
     </>
+  )
+}
+
+const STORE_FIELDS = [
+  ['name', '매장 이름', 50], ['representative', '대표자', 30], ['businessNo', '사업자등록번호', 20],
+  ['address', '주소', 200], ['phone', '전화', 30],
+] as const
+
+/** 사장만: 발주서 인쇄의 "보내는 곳". 이름 말고는 비워 둬도 된다(빈칸으로 저장하면 지움). */
+function StoreCard() {
+  const { data, reload } = useApi<StoreInfo>('/store')
+  const [form, setForm] = useState<Record<string, string>>()
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string }>()
+  const [busy, setBusy] = useState(false)
+  const values = form ?? Object.fromEntries(STORE_FIELDS.map(([k]) => [k, data?.[k] ?? '']))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await api.patch('/store', values)
+      setMsg({ kind: 'success', text: '매장 정보를 저장했습니다.' })
+      setForm(undefined)
+      reload()
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="mb-4">
+      <h2 className="mb-1 text-xl font-bold">매장 정보</h2>
+      <p className="mb-3 text-slate-700">발주서를 인쇄하면 "보내는 곳"에 찍힙니다.</p>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {data && (
+        <form onSubmit={submit}>
+          {STORE_FIELDS.map(([k, label, max]) => (
+            <Field key={k} label={k === 'name' ? label : `${label} (선택)`}>
+              <Input required={k === 'name'} maxLength={max} value={values[k]}
+                onChange={(e) => setForm({ ...values, [k]: e.target.value })} />
+            </Field>
+          ))}
+          <Button type="submit" disabled={busy || !values.name.trim()}>저장</Button>
+        </form>
+      )}
+    </Card>
   )
 }
 
