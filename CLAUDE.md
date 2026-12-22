@@ -84,6 +84,9 @@
 - 6: 바코드·SKU 동시 중복 등록은 DB 유니크로 일반 409(기존 SKU와 같은 방식)
 - 6: 권장 문장의 "+7일"(`COVER_DAYS`)이 `format.ts`에 고정, 품목 목록 검색칸 문구가 아직 "이름 또는 SKU"(현재고 검색칸은 A5에서 "품목 이름·SKU·바코드"로 고침)
 - 정리: `backend/bin/`(IDE 컴파일 결과물)이 git에 올라가 있음 → `.gitignore`에 `bin/` 추가 + `git rm -r --cached backend/bin`
+- A5: 예전 데이터에 분류가 공백뿐(`'  '`)이면 빈 이름 칩이 생기고 "분류 없음"에 안 잡힘 → `nullif(trim(category),'')`로 묶기(지금 쓰기 경로는 모두 trimToNull이라 새로 생기진 않음)
+- A5: 품목 수정에서 분류를 비워도 지워지지 않음(`Item.update`가 null 무시, 1단계부터) → 바코드처럼 `""` = 지우기 규칙 필요
+- A5: 유통기한 순 정렬은 최소 유통기한 하위 쿼리를 SELECT·ORDER BY에서 두 번 실행(소규모 매장엔 무관), `readStockView`의 `in` 검사가 `toString` 같은 키도 통과(→ `Object.hasOwn`)
 - A4: PDF로 저장하면 파일 이름이 앱 제목("재고노트") → 인쇄 화면에서 `document.title = 발주서_#id`
 - A4: 여러 쪽 발주서의 표 머리 반복·쪽 나눔은 실제 인쇄 미리보기로 사람이 확인 필요
 - A4: 창고가 `Store.blankToNull`을 빌려 씀(도메인 의존), `@Size`가 trim 전에 검사됨(끝 공백 포함 길이 초과면 400), 줄 금액 정수 계산은 한 줄 약 9×10^10원까지 정확
