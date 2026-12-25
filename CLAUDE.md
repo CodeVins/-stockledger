@@ -68,10 +68,10 @@
 - [x] A4 발주서 인쇄 — 구현 2026-12-22 (브랜치 feature/po-print), 브라우저 확인(사장, PC 폭: 매장 정보 빈 경고·매장 이름만, 내 정보에서 저장 후 보내는 곳, 창고 주소 납품 장소, 단가 일부 빈 → "단가 미정 품목 있음", 0.5×18,333.33=9,167 합계 94,667원, DRAFT·직원은 버튼 없음·직원 주소 직접 입력은 권한 없음). 실제 인쇄 미리보기(Ctrl+P)는 대화상자라 미확인 ([설계](docs/superpowers/specs/2026-12-22-po-print-design.md), [계획](docs/superpowers/plans/2026-12-22-po-print.md))
 - [x] A5 현재고 분류 필터·정렬 — 구현 2026-12-22 (브랜치 feature/stock-filter-sort), 브라우저 확인(사장, PC 폭: 칩 합 61 = 건수, 원두 칩 15건, 부족한 순 비율 순, 가용 순 더 보기 후 61줄 정렬·중복 없음, 유통기한 순 지난 로트 먼저, 새로고침 후 분류·정렬 기억, 없어진 분류 기억 → 전체로, 가용 머리 클릭 ▲; 375px iframe에서 페이지 가로 스크롤 없음·칩 줄만 가로 스크롤) ([설계](docs/superpowers/specs/2026-12-22-stock-filter-sort-design.md), [계획](docs/superpowers/plans/2026-12-22-stock-filter-sort.md))
 - [x] B1 단위 환산(묶음) — 구현 2026-12-25 (main 병합), 백엔드 테스트 456개(1개 BENCH 전용 skip), 최종 리뷰(별도 검토자): 소수 묶음 권장 채우기 과주문·실사 저장 응답이 이어 친 낱개를 덮는 문제·목록에 없는 품목 입력 모양 수정. 헤드리스 Edge로 확인(사장: 묶음 등록·지우기, 박스 발주·단위 전환 시 비움, 옛 크기 확정 409 → 다시 담아 확정, 인쇄 금액 / 직원 375px: 1박스+11팩 입고, 날짜 두 개, 실사 두 칸 저장 1번·느린 연결). 실제 휴대폰·인쇄 미리보기는 미확인 ([설계](docs/superpowers/specs/2026-12-25-pack-unit-design.md), [계획](docs/superpowers/plans/2026-12-25-pack-unit.md))
+- [x] 품목 수정에서 분류 비우면 지우기 2026-12-25 — `""` = 지움(바코드와 같은 규칙). 화면은 이미 `""`를 보내고 있어 서버만 수정
 - **다음에 이어서 할 일 (2026-12-22 기록, 사용자가 확인한 목록)** — 새 단계는 설계(brainstorming)부터:
-  1. (작은 수정, 아무 때나) 품목 수정에서 분류 비우면 지우기(`""` = 지움, 바코드와 같은 규칙) — A5 검토에서 발견, 사용자에게 제안만 함
-  2. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열) — 필요해지면
-  3. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
+  1. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열) — 필요해지면
+  2. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
   - A1~A3·A4·A5는 완료. 원래 목록에 B2 이후가 있었는지는 기록이 없고, 사용자가 위 목록이 맞다고 확인(2026-12-22)
   - main은 origin에 푸시됨(2026-12-25, B1 병합까지). 푸시는 사용자 승인 후
 
@@ -92,7 +92,6 @@
 - 6: 권장 문장의 "+7일"(`COVER_DAYS`)이 `format.ts`에 고정, 품목 목록 검색칸 문구가 아직 "이름 또는 SKU"(현재고 검색칸은 A5에서 "품목 이름·SKU·바코드"로 고침)
 - 정리: `backend/bin/`(IDE 컴파일 결과물)이 git에 올라가 있음 → `.gitignore`에 `bin/` 추가 + `git rm -r --cached backend/bin`
 - A5: 예전 데이터에 분류가 공백뿐(`'  '`)이면 빈 이름 칩이 생기고 "분류 없음"에 안 잡힘 → `nullif(trim(category),'')`로 묶기(지금 쓰기 경로는 모두 trimToNull이라 새로 생기진 않음)
-- A5: 품목 수정에서 분류를 비워도 지워지지 않음(`Item.update`가 null 무시, 1단계부터) → 바코드처럼 `""` = 지우기 규칙 필요
 - A5: 유통기한 순 정렬은 최소 유통기한 하위 쿼리를 SELECT·ORDER BY에서 두 번 실행(소규모 매장엔 무관), `readStockView`의 `in` 검사가 `toString` 같은 키도 통과(→ `Object.hasOwn`)
 - A4: PDF로 저장하면 파일 이름이 앱 제목("재고노트") → 인쇄 화면에서 `document.title = 발주서_#id`
 - A4: 여러 쪽 발주서의 표 머리 반복·쪽 나눔은 실제 인쇄 미리보기로 사람이 확인 필요
@@ -138,7 +137,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `GET /api/store` · `PATCH /api/store` | 전체 · OWNER (`{name,representative,businessNo,address,phone}`, null=유지 `""`=지움, 형식 검사 없음. 화면은 `/me`의 "매장 정보") |
 | `GET·POST /api/members`, `PATCH /api/members/{id}` | OWNER |
 | `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 (품목·현재고 keyword는 이름·SKU 부분 일치 + 바코드 정확히 일치) |
-| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기. 창고 `address`도 같은 규칙. 품목 묶음 `packName`·`packSize`는 함께만, 둘 다 없으면 유지, `packName:""`만 보내면 지우기, 하나만 오면 400) |
+| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기. 분류·창고 `address`도 같은 규칙. 품목 묶음 `packName`·`packSize`는 함께만, 둘 다 없으면 유지, `packName:""`만 보내면 지우기, 하나만 오면 400) |
 
 **API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
 | 경로 | 권한 | 원장 |

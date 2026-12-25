@@ -84,7 +84,7 @@ public class Item extends BaseTimeEntity {
         this.lotTracked = lotTracked;
     }
 
-    /** null인 값은 그대로 둔다. 바코드는 빈 문자열이면 지운다. */
+    /** null인 값은 그대로 둔다. 분류·바코드는 빈 문자열이면 지운다. */
     public void update(String name, String unit, String category, String barcode, Boolean active) {
         if (barcode != null) {
             this.barcode = barcode.isBlank() ? null : barcode.trim();
@@ -96,7 +96,7 @@ public class Item extends BaseTimeEntity {
             this.unit = unit;
         }
         if (category != null) {
-            this.category = category;
+            this.category = category.isBlank() ? null : category.trim();
         }
         if (active != null) {
             this.active = active;
