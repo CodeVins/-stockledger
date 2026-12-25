@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, joinPack, packsFor, packText, packsToQty, parseExtras, parseQty, poAmounts, readStockView, splitPack, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, joinPack, packsFor, packText, packsToQty, parseExtras, parseQty, pickLots, poAmounts, readStockView, splitPack, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -80,6 +80,14 @@ assert.equal(expiryLabel('2026-12-18', today), '지남 12/18')
 assert.equal(expiryLabel('2026-12-21', today), 'D-2 12/21')
 assert.equal(expiryLabel('2026-12-19', today), 'D-0 12/19')
 assert.equal(expiryLabel('2026-12-30', today), '12/30')
+
+// 지금 출발하면 실릴 로트: 지난 것 빼고 빠른 순(서버 LotAllocator와 같은 규칙)
+const pl = [{ expiresOn: '2026-12-28', onHand: 10 }, { expiresOn: '2026-12-18', onHand: 5 }, { expiresOn: '2026-12-21', onHand: 2 }]
+assert.deepEqual(pickLots(pl, 5, today), [{ expiresOn: '2026-12-21', qty: 2 }, { expiresOn: '2026-12-28', qty: 3 }])
+assert.deepEqual(pickLots(pl, 12, today), [{ expiresOn: '2026-12-21', qty: 2 }, { expiresOn: '2026-12-28', qty: 10 }])
+assert.equal(pickLots(pl, 13, today), null)
+assert.deepEqual(pickLots([{ expiresOn: '2026-12-19', onHand: 0.1 }, { expiresOn: '2026-12-20', onHand: 0.2 }], 0.3, today),
+  [{ expiresOn: '2026-12-19', qty: 0.1 }, { expiresOn: '2026-12-20', qty: 0.2 }])
 assert.match(todayKst(), /^\d{4}-\d{2}-\d{2}$/)
 
 // 관리 품목 반품은 날짜가 있어야
