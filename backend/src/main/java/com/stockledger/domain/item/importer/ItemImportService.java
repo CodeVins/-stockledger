@@ -18,6 +18,10 @@ import com.stockledger.global.exception.ErrorCode;
 import com.stockledger.global.idempotency.IdempotencyService;
 import com.stockledger.global.security.LoginMember;
 import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -38,6 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ItemImportService {
+
+    private static final DateTimeFormatter EXPIRY = DateTimeFormatter.ofPattern("uuuu-M-d")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final StockCommandExecutor executor;
     private final IdempotencyService idempotency;
@@ -64,10 +71,11 @@ public class ItemImportService {
                     continue;
                 }
                 Item item = itemRepository.save(new Item(me.storeId(), r.sku(), r.name(), r.unit(), r.category(),
-                        r.barcode()));
+                        r.barcode(), r.expiresOn() != null));
                 if (r.opening() != null && r.opening().signum() > 0) {
                     openings.add(new StockChange(me.storeId(), item.getId(), warehouseId, LedgerType.ADJUSTMENT,
-                            LedgerReason.OPENING, r.opening(), null, me.memberId(), "CSV 일괄 등록"));
+                            LedgerReason.OPENING, r.opening(), null, me.memberId(), "CSV 일괄 등록")
+                            .withLot(r.expiresOn(), null));
                 }
             }
             if (!openings.isEmpty()) {
@@ -120,6 +128,8 @@ public class ItemImportService {
             maxLength(errs, category, "분류", 50);
             maxLength(errs, barcode, "바코드", 50);
             BigDecimal opening = parseOpening(errs, openingText);
+            boolean openingInvalid = opening == null && !openingText.isEmpty();
+            LocalDate expiresOn = parseExpiry(errs, c.getOrDefault("expiresOn", ""));
             if (!sku.isEmpty()) {
                 Integer first = skuLine.putIfAbsent(sku, row.line());
                 if (first != null) {
@@ -127,6 +137,10 @@ public class ItemImportService {
                 }
             }
             boolean existing = !sku.isEmpty() && existingSkus.contains(sku);
+            // 유통기한은 초기재고의 로트가 된다. 재고 없이 관리만 켜는 것은 품목 화면에서
+            if (expiresOn != null && !existing && !openingInvalid && (opening == null || opening.signum() == 0)) {
+                errs.add("유통기한은 초기재고와 함께 넣어 주세요.");
+            }
             // 이미 있는 품목은 건너뛰므로 그 줄의 바코드는 검사하지 않는다
             if (barcode != null && !existing) {
                 Integer first = barcodeLine.putIfAbsent(barcode, row.line());
@@ -143,7 +157,7 @@ public class ItemImportService {
                 case EXISTS -> exists++;
                 case ERROR -> errors++;
             }
-            out.add(new ImportRow(row.line(), sku, name, unit, category, barcode, opening, status, errs));
+            out.add(new ImportRow(row.line(), sku, name, unit, category, barcode, opening, expiresOn, status, errs));
         }
         return new ImportPreview(news, exists, errors, out);
     }
@@ -176,6 +190,19 @@ public class ItemImportService {
         }
         errs.add("초기재고는 0 이상 숫자, 소수 셋째 자리까지입니다.");
         return null;
+    }
+
+    /** 2027-01-10, 2027.1.10, 2027/1/10. 없는 날짜(2/30)는 오류. */
+    private static LocalDate parseExpiry(List<String> errs, String text) {
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text.replace('.', '-').replace('/', '-'), EXPIRY);
+        } catch (DateTimeException e) {
+            errs.add("유통기한은 2027-01-10처럼 입력해 주세요.");
+            return null;
+        }
     }
 
     private static String blankToNull(String s) {

@@ -66,6 +66,7 @@ public enum ErrorCode {
     STOCK_COUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "실사를 찾을 수 없습니다."),
     COUNT_ALREADY_OPEN(HttpStatus.CONFLICT, "이 창고에 진행 중인 실사가 있습니다."),
     INVALID_COUNT_STATUS(HttpStatus.CONFLICT, "현재 실사 상태에서는 할 수 없는 작업입니다."),
+    COUNT_LINE_OUTDATED(HttpStatus.CONFLICT, "유통기한 관리 설정이 바뀐 품목이 있습니다. 지우고 다시 세어 주세요."),
     COUNT_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
     DUPLICATE_BARCODE(HttpStatus.CONFLICT, "같은 바코드의 품목이 이미 있습니다."),
     IMPORT_INVALID(HttpStatus.BAD_REQUEST, "파일에 오류가 있는 줄이 있습니다. 미리보기에서 확인해 주세요."),
@@ -77,8 +78,7 @@ public enum ErrorCode {
     // 8단계 로트·유통기한
     LOT_NOT_FOUND(HttpStatus.NOT_FOUND, "로트를 찾을 수 없습니다."),
     EXPIRY_REQUIRED(HttpStatus.BAD_REQUEST, "유통기한 관리 품목은 유통기한이 필요합니다."),
-    EXPIRED_STOCK_ONLY(HttpStatus.CONFLICT, "유통기한 지난 재고만 있습니다. 폐기해 주세요."),
-    LOT_NOT_SUPPORTED(HttpStatus.CONFLICT, "유통기한 관리 품목은 아직 이 기능을 쓸 수 없습니다."),
+    EXPIRED_STOCK_ONLY(HttpStatus.CONFLICT, "유통기한이 지나지 않은 재고가 모자랍니다. 지난 재고는 폐기해 주세요."),
     LOT_TRACKING_LOCKED(HttpStatus.CONFLICT, "재고가 남아 있어 유통기한 관리를 바꿀 수 없습니다.");
 
     private final HttpStatus status;

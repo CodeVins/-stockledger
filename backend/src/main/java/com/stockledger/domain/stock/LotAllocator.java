@@ -52,11 +52,11 @@ class LotAllocator {
     /**
      * 나갈 때. lotId가 있으면 그 로트에서만, 없으면 유통기한 빠른 순으로 나눠 뺀다(skipExpired면 오늘 이전 로트 제외).
      * 모자라면: 지난 로트까지 합하면 충분할 때 EXPIRED_STOCK_ONLY, 아니면 INSUFFICIENT_STOCK.
-     * 결과 qty는 음수, 빠른 순.
+     * reserved는 빼고 난 뒤 지나지 않은 로트에 남아 있어야 하는 양(이동 요청이 잡아 둔 할당). 결과 qty는 음수, 빠른 순.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<LotPart> decrease(Long itemId, Long warehouseId, Long lotId, BigDecimal qty, boolean skipExpired,
-                                  LocalDate today) {
+                                  LocalDate today, BigDecimal reserved) {
         if (lotId != null) {
             Lot lot = lockOne(itemId, warehouseId, lotId);
             if (lot.onHand().compareTo(qty) < 0) {
@@ -73,13 +73,8 @@ class LotAllocator {
                 FOR UPDATE
                 """, (rs, i) -> new Lot(rs.getLong(1), rs.getDate(2).toLocalDate(), rs.getBigDecimal(3)),
                 itemId, warehouseId);
-        List<Lot> usable = skipExpired ? lots.stream().filter(l -> !l.expiresOn().isBefore(today)).toList() : lots;
-        if (sum(usable).compareTo(qty) < 0) {
-            if (sum(lots).compareTo(qty) >= 0) {
-                throw new InsufficientStockException(itemId, ErrorCode.EXPIRED_STOCK_ONLY);
-            }
-            throw new InsufficientStockException(itemId);
-        }
+        List<Lot> usable = skipExpired ? notExpired(lots, today) : lots;
+        requireEnough(itemId, usable, lots, qty.add(reserved));
 
         List<LotPart> parts = new ArrayList<>();
         BigDecimal left = qty;
@@ -93,6 +88,47 @@ class LotAllocator {
             left = left.subtract(part);
         }
         return parts;
+    }
+
+    /** 나갈 때 유통기한을 지정: 그 날짜 로트에서만(이동 손실·실사). 로트가 없거나 모자라면 INSUFFICIENT_STOCK. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LotPart decreaseOn(Long itemId, Long warehouseId, LocalDate expiresOn, BigDecimal qty) {
+        List<Long> ids = jdbc.queryForList("""
+                SELECT id FROM stock_lot WHERE item_id = ? AND warehouse_id = ? AND expires_on = ?
+                  AND on_hand >= ? FOR UPDATE
+                """, Long.class, itemId, warehouseId, Date.valueOf(expiresOn), qty);
+        if (ids.isEmpty()) {
+            throw new InsufficientStockException(itemId);
+        }
+        take(ids.get(0), qty);
+        return new LotPart(ids.get(0), expiresOn, qty.negate());
+    }
+
+    /**
+     * 할당을 늘린 뒤: 지나지 않은 로트 합계가 할당 이상인지. 로트를 바꾸는 업무는 모두 잔액 행을 먼저 잠그고,
+     * 호출자가 그 잔액 행을 잡고 있으므로 로트 행은 잠그지 않아도 값이 변하지 않는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void assertReservable(Long itemId, Long warehouseId, BigDecimal reserved, LocalDate today) {
+        List<Lot> lots = jdbc.query("""
+                SELECT id, expires_on, on_hand FROM stock_lot WHERE item_id = ? AND warehouse_id = ? AND on_hand > 0
+                """, (rs, i) -> new Lot(rs.getLong(1), rs.getDate(2).toLocalDate(), rs.getBigDecimal(3)),
+                itemId, warehouseId);
+        requireEnough(itemId, notExpired(lots, today), lots, reserved);
+    }
+
+    private static List<Lot> notExpired(List<Lot> lots, LocalDate today) {
+        return lots.stream().filter(l -> !l.expiresOn().isBefore(today)).toList();
+    }
+
+    private static void requireEnough(Long itemId, List<Lot> usable, List<Lot> all, BigDecimal needed) {
+        if (sum(usable).compareTo(needed) >= 0) {
+            return;
+        }
+        if (sum(all).compareTo(needed) >= 0) {
+            throw new InsufficientStockException(itemId, ErrorCode.EXPIRED_STOCK_ONLY);
+        }
+        throw new InsufficientStockException(itemId);
     }
 
     private Lot lockOne(Long itemId, Long warehouseId, Long lotId) {

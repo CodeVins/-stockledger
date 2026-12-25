@@ -9,6 +9,7 @@ import com.stockledger.domain.item.ItemService;
 import com.stockledger.domain.member.Member;
 import com.stockledger.domain.member.MemberRepository;
 import com.stockledger.domain.stock.LedgerReason;
+import com.stockledger.domain.stock.LotQueryService;
 import com.stockledger.domain.stock.LedgerType;
 import com.stockledger.domain.stock.StockBalance;
 import com.stockledger.domain.stock.StockBalanceId;
@@ -25,9 +26,12 @@ import com.stockledger.global.idempotency.IdempotencyService;
 import com.stockledger.global.security.LoginMember;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,6 +57,7 @@ public class StockCountService {
     private final StockService stockService;
     private final StockCountRepository countRepository;
     private final StockBalanceRepository balanceRepository;
+    private final LotQueryService lotQueryService;
     private final WarehouseService warehouseService;
     private final ItemService itemService;
     private final ItemRepository itemRepository;
@@ -76,28 +81,29 @@ public class StockCountService {
     }
 
     @Transactional
-    public StockCountDetail putLine(LoginMember me, Long id, Long itemId, BigDecimal countedQty) {
+    public StockCountDetail putLine(LoginMember me, Long id, Long itemId, LocalDate expiresOn, BigDecimal countedQty) {
         StockCount c = countRepository.findForLineByIdAndStoreId(id, me.storeId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.STOCK_COUNT_NOT_FOUND));
         Item item = itemService.get(me.storeId(), itemId);
         if (!item.isActive()) {
             throw new BusinessException(ErrorCode.INACTIVE_TARGET);
         }
-        if (item.isLotTracked()) { // 로트 실사는 2단계
-            throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
-        }
-        BigDecimal book = balanceRepository.findById(new StockBalanceId(itemId, c.getWarehouseId()))
-                .map(StockBalance::getOnHand).orElse(BigDecimal.ZERO);
-        c.putLine(itemId, countedQty, book, me.memberId(), Instant.now());
+        requireExpiryRule(item, expiresOn);
+        BigDecimal book = item.isLotTracked() ? lotQueryService.onHand(itemId, c.getWarehouseId(), expiresOn)
+                : balanceRepository.findById(new StockBalanceId(itemId, c.getWarehouseId()))
+                        .map(StockBalance::getOnHand).orElse(BigDecimal.ZERO);
+        c.putLine(itemId, expiresOn, countedQty, book, me.memberId(), Instant.now());
         countRepository.flush();
         return toDetail(c);
     }
 
     @Transactional
-    public StockCountDetail deleteLine(LoginMember me, Long id, Long itemId) {
+    public StockCountDetail deleteLine(LoginMember me, Long id, Long itemId, LocalDate expiresOn) {
         StockCount c = countRepository.findForLineByIdAndStoreId(id, me.storeId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.STOCK_COUNT_NOT_FOUND));
-        c.removeLine(itemId);
+        if (!c.removeLine(itemId, expiresOn)) {
+            requireExpiryRule(itemService.get(me.storeId(), itemId), expiresOn); // 날짜를 빼먹은 요청을 조용히 넘기지 않게
+        }
         countRepository.flush();
         return toDetail(c);
     }
@@ -107,20 +113,16 @@ public class StockCountService {
         String fingerprint = "POST /api/stock-counts/" + id + "/complete";
         return executor.execute(() -> idempotency.run(me.storeId(), key, fingerprint, StockCountDetail.class, () -> {
             StockCount c = lockForUpdate(me.storeId(), id);
-            // 표시를 켜기 전에 입력된 줄: 로트 없이 조정하면 로트 합계가 깨진다(로트 실사는 2단계)
-            List<Long> diffItems = c.getLines().stream().filter(l -> l.getDiff().signum() != 0)
-                    .map(StockCountLine::getItemId).toList();
-            if (!diffItems.isEmpty() && itemRepository.findAllByStoreIdAndIdIn(me.storeId(), diffItems).stream()
-                    .anyMatch(Item::isLotTracked)) {
-                throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
-            }
+            // 한 품목 안에서 늘리는 줄을 먼저: 합계가 같은 날짜 교정이 할당 때문에 잠깐 가용 부족이 되지 않게
+            List<StockCountLine> diffs = c.getLines().stream().filter(l -> l.getDiff().signum() != 0)
+                    .sorted(Comparator.comparing(StockCountLine::getDiff).reversed()).toList();
+            assertSameTracking(me.storeId(), diffs);
             c.complete(me.memberId(), Instant.now());
             countRepository.flush();
-            List<StockChange> changes = c.getLines().stream()
-                    .filter(l -> l.getDiff().signum() != 0)
+            List<StockChange> changes = diffs.stream()
                     .map(l -> new StockChange(me.storeId(), l.getItemId(), c.getWarehouseId(), LedgerType.ADJUSTMENT,
                             LedgerReason.COUNT, l.getDiff(), null, me.memberId(), "실사 #" + c.getId(),
-                            REF_STOCK_COUNT, c.getId()))
+                            REF_STOCK_COUNT, c.getId()).withLot(l.getExpiresOn(), null))
                     .toList();
             if (!changes.isEmpty()) {
                 stockService.applyAll(changes);
@@ -149,6 +151,30 @@ public class StockCountService {
         return PageResponse.from(countRepository.search(storeId, warehouseId, status, pageable));
     }
 
+    /** 센 뒤에 유통기한 관리 표시가 바뀐 줄은 어느 로트의 차이인지 알 수 없다. */
+    private void assertSameTracking(Long storeId, List<StockCountLine> diffs) {
+        Map<Long, Item> items = itemRepository.findAllByStoreIdAndIdIn(storeId,
+                        diffs.stream().map(StockCountLine::getItemId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(Item::getId, Function.identity()));
+        String outdated = diffs.stream().map(l -> {
+            Item item = items.get(l.getItemId());
+            return item.isLotTracked() == (l.getExpiresOn() != null) ? null : item.getName();
+        }).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
+        if (!outdated.isEmpty()) {
+            throw new BusinessException(ErrorCode.COUNT_LINE_OUTDATED,
+                    outdated + ": " + ErrorCode.COUNT_LINE_OUTDATED.getMessage());
+        }
+    }
+
+    private static void requireExpiryRule(Item item, LocalDate expiresOn) {
+        if (item.isLotTracked() && expiresOn == null) {
+            throw new BusinessException(ErrorCode.EXPIRY_REQUIRED);
+        }
+        if (!item.isLotTracked() && expiresOn != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유통기한 관리 품목이 아닙니다.");
+        }
+    }
+
     private StockCount lockForUpdate(Long storeId, Long id) {
         return countRepository.findForUpdateByIdAndStoreId(id, storeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STOCK_COUNT_NOT_FOUND));
@@ -170,7 +196,7 @@ public class StockCountService {
             Item item = items.get(l.getItemId());
             return new StockCountDetail.Line(l.getItemId(), item.getSku(), item.getName(), item.getUnit(),
                     l.getCountedQty(), l.getBookQty(), l.getDiff(), names.get(l.getCountedBy()), l.getCountedAt(),
-                    item.getPackName(), item.getPackSize());
+                    item.getPackName(), item.getPackSize(), item.isLotTracked(), l.getExpiresOn());
         }).toList();
         return new StockCountDetail(c.getId(), c.getStatus(), w.getId(), w.getName(), c.getMemo(), c.getCreatedAt(),
                 names.get(c.getCreatedBy()), c.getCompletedAt(), names.get(c.getCompletedBy()), c.getVersion(), lines);

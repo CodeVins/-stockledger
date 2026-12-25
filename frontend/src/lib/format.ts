@@ -222,6 +222,19 @@ export function expiryStatus(expiresOn: string, today: string): 'EXPIRED' | 'SOO
   return left < 0 ? 'EXPIRED' : left <= SOON_DAYS ? 'SOON' : 'OK'
 }
 
+/** 지금 나가면 어느 날짜에서 얼마씩인지: 지난 로트를 빼고 유통기한 빠른 순. 모자라면 null. */
+export function pickLots(lots: { expiresOn: string; onHand: number }[], qty: number, today: string) {
+  let left = Math.round(qty * 1000)
+  const out: { expiresOn: string; qty: number }[] = []
+  for (const l of lots.filter((x) => x.expiresOn >= today).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))) {
+    const part = Math.min(left, Math.round(l.onHand * 1000))
+    if (part <= 0) continue
+    out.push({ expiresOn: l.expiresOn, qty: part / 1000 })
+    left -= part
+  }
+  return left > 0 ? null : out
+}
+
 /** "지남 12/18", "D-2 12/21", "12/30". */
 export function expiryLabel(expiresOn: string, today: string): string {
   const s = expiryStatus(expiresOn, today)

@@ -19,6 +19,7 @@ import com.stockledger.support.TestFixtures.Owner;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -90,5 +91,57 @@ abstract class StockLotConcurrencyTestBase {
         }
         assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(qty), 0) FROM stock_ledger WHERE item_id = ?",
                 BigDecimal.class, x)).isEqualByComparingTo(left);
+    }
+
+    /** 이동 요청이 잡아 둔 만큼은 지나지 않은 로트에 남아 있어야 출발할 수 있다. */
+    @Test
+    void 동시_이동_요청과_출고_잡아_둔_재고_유지() throws Exception {
+        Owner owner = signup(mvc);
+        long x = createLotItem(mvc, owner.token(), "MILK", "우유");
+        long wh = createWarehouse(mvc, owner.token(), "1호점");
+        long other = createWarehouse(mvc, owner.token(), "2호점");
+        returnIn(mvc, owner.token(), x, wh, 100, TODAY.minusDays(1));
+        returnIn(mvc, owner.token(), x, wh, 100, TODAY.plusDays(5));
+        Map<String, Object> issue = body(x, wh, 1, "purpose", "SALE");
+        Map<String, Object> transfer = Map.of("fromWarehouseId", wh, "toWarehouseId", other,
+                "lines", List.of(Map.of("itemId", x, "qty", 1)));
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        ConcurrentLinkedQueue<String> failures = new ConcurrentLinkedQueue<>();
+        List<Future<?>> futures = new ArrayList<>();
+        for (int t = 0; t < 4; t++) {
+            int offset = t;
+            futures.add(pool.submit(() -> {
+                start.await();
+                for (int i = 0; i < 40; i++) {
+                    boolean isIssue = (i + offset) % 2 == 0;
+                    MvcResult r = mvc.perform(post(isIssue ? "/api/issues" : "/api/transfers")
+                            .header("Authorization", "Bearer " + owner.token()).header("Idempotency-Key", newKey())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(JSON.writeValueAsString(isIssue ? issue : transfer))).andReturn();
+                    if (r.getResponse().getStatus() != 201) {
+                        failures.add(JSON.readTree(r.getResponse().getContentAsString()).path("code").asText());
+                    }
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        if (stockService.strategyType() == LockStrategyType.OPTIMISTIC) {
+            assertThat(failures).isSubsetOf("EXPIRED_STOCK_ONLY", "STOCK_CONFLICT");
+        } else {
+            assertThat(failures).hasSize(60).containsOnly("EXPIRED_STOCK_ONLY");
+        }
+        BigDecimal allocated = jdbc.queryForObject(
+                "SELECT allocated FROM stock_balance WHERE item_id = ? AND warehouse_id = ?", BigDecimal.class, x, wh);
+        assertThat(allocated).isPositive();
+        assertThat(lotQty(jdbc, x, wh, TODAY.plusDays(5))).isGreaterThanOrEqualTo(allocated);
+        assertThat(lotSum(jdbc, x, wh)).isEqualByComparingTo(onHand(jdbc, x, wh));
     }
 }

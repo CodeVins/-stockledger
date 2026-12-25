@@ -72,7 +72,9 @@ export interface TransferDetail {
   receivedAt: string | null; receivedByName: string | null; canceledAt: string | null; canceledByName: string | null
   version: number
   lines: { lineId: number; itemId: number; sku: string; itemName: string; qty: number
-    receivedQty: number | null; lostQty: number | null }[]
+    receivedQty: number | null; lostQty: number | null; unit: string; lotTracked: boolean
+    /** 유통기한 관리 품목이 출발한 뒤에만 */
+    lots: { expiresOn: string; qty: number; receivedQty: number | null; lostQty: number | null }[] }[]
 }
 
 export interface MonthlyStockRow {
@@ -86,7 +88,7 @@ export interface StockCountSummary {
 }
 export interface StockCountLine extends Pack {
   itemId: number; sku: string; itemName: string; unit: string; countedQty: number; bookQty: number; diff: number
-  countedByName: string | null; countedAt: string
+  countedByName: string | null; countedAt: string; lotTracked: boolean; expiresOn: string | null
 }
 export interface StockCountDetail {
   id: number; status: CountStatus; warehouseId: number; warehouseName: string; memo: string | null
@@ -99,6 +101,8 @@ export interface ReorderSuggestion extends Pack {
 }
 export type ExpiryStatus = 'EXPIRED' | 'SOON' | 'OK'
 export interface LotRow { lotId: number; expiresOn: string; onHand: number; status: ExpiryStatus }
+/** 여러 품목 로트 조회 한 줄 */
+export interface ItemLot extends LotRow { itemId: number }
 export interface ExpiringLot {
   lotId: number; itemId: number; itemName: string; sku: string; unit: string; warehouseId: number
   warehouseName: string; expiresOn: string; onHand: number; status: ExpiryStatus

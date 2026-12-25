@@ -7,10 +7,12 @@ import com.stockledger.domain.count.dto.StockCountSummary;
 import com.stockledger.global.common.PageResponse;
 import com.stockledger.global.security.LoginMember;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -59,13 +61,15 @@ public class StockCountController {
     @PutMapping("/{id}/lines/{itemId}")
     public StockCountDetail putLine(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
                                     @PathVariable Long itemId, @Valid @RequestBody CountLineRequest req) {
-        return countService.putLine(me, id, itemId, req.countedQty());
+        return countService.putLine(me, id, itemId, req.expiresOn(), req.countedQty());
     }
 
     @DeleteMapping("/{id}/lines/{itemId}")
     public StockCountDetail deleteLine(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
-                                       @PathVariable Long itemId) {
-        return countService.deleteLine(me, id, itemId);
+                                       @PathVariable Long itemId,
+                                       @RequestParam(required = false)
+                                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate expiresOn) {
+        return countService.deleteLine(me, id, itemId, expiresOn);
     }
 
     @PostMapping("/{id}/complete")

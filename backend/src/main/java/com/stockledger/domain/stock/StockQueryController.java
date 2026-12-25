@@ -2,6 +2,7 @@ package com.stockledger.domain.stock;
 
 import com.stockledger.domain.stock.dto.CategoryCount;
 import com.stockledger.domain.stock.dto.ExpiringLotRow;
+import com.stockledger.domain.stock.dto.ItemLotRow;
 import com.stockledger.domain.stock.dto.LedgerRow;
 import com.stockledger.domain.stock.dto.LotRow;
 import com.stockledger.domain.stock.dto.LedgerSearchCondition;
@@ -57,6 +58,13 @@ public class StockQueryController {
     public List<LotRow> lots(@AuthenticationPrincipal LoginMember me, @PathVariable Long itemId,
                              @RequestParam Long warehouseId) {
         return lotQueryService.lots(me.storeId(), itemId, warehouseId);
+    }
+
+    /** 여러 품목(1~100개)의 남은 로트. 실사 화면이 현재고 한 쪽을 요청 한 번으로 채운다. */
+    @GetMapping("/lots")
+    public List<ItemLotRow> itemLots(@AuthenticationPrincipal LoginMember me, @RequestParam Long warehouseId,
+                                     @RequestParam List<Long> itemIds) {
+        return lotQueryService.lots(me.storeId(), warehouseId, itemIds);
     }
 
     /** 지났거나 곧 지나는 로트. 창고를 빼면 매장 전체. */

@@ -16,6 +16,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -77,20 +78,21 @@ public class StockCount extends BaseTimeEntity {
         return Collections.unmodifiableList(lines);
     }
 
-    /** 같은 품목은 덮어쓴다(센 수량과 book 모두 새로). */
-    public void putLine(Long itemId, BigDecimal countedQty, BigDecimal bookQty, Long memberId, Instant now) {
+    /** 같은 (품목, 유통기한)은 덮어쓴다(센 수량과 book 모두 새로). */
+    public void putLine(Long itemId, LocalDate expiresOn, BigDecimal countedQty, BigDecimal bookQty, Long memberId, Instant now) {
         requireOpen();
-        StockCountLine line = lines.stream().filter(l -> l.getItemId().equals(itemId)).findFirst().orElseGet(() -> {
-            StockCountLine l = new StockCountLine(this, itemId);
+        StockCountLine line = lines.stream().filter(l -> l.isFor(itemId, expiresOn)).findFirst().orElseGet(() -> {
+            StockCountLine l = new StockCountLine(this, itemId, expiresOn);
             lines.add(l);
             return l;
         });
         line.record(countedQty, bookQty, memberId, now);
     }
 
-    public void removeLine(Long itemId) {
+    /** 지운 줄이 있으면 true. */
+    public boolean removeLine(Long itemId, LocalDate expiresOn) {
         requireOpen();
-        lines.removeIf(l -> l.getItemId().equals(itemId));
+        return lines.removeIf(l -> l.isFor(itemId, expiresOn));
     }
 
     public void complete(Long memberId, Instant now) {

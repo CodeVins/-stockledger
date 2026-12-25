@@ -80,11 +80,11 @@ class LotTrackingRaceIntegrationTest {
     }
 
     @Test
-    void 표시_켜는_중_이동_요청은_커밋_뒤_409() throws Exception {
+    void 표시_켜는_중_이동_요청은_커밋을_기다려_로트로_검사() throws Exception {
         long x = createItem(mvc, owner.token(), "MILK", "우유");
         openStock(mvc, owner.token(), x, wh, "3");
         JsonNode res = racing(x, "/api/transfers", Map.of("fromWarehouseId", wh, "toWarehouseId", other,
                 "lines", List.of(Map.of("itemId", x, "qty", 1))));
-        assertThat(res.get("code").asText()).isEqualTo("LOT_NOT_SUPPORTED");
+        assertThat(res.get("code").asText()).isEqualTo("INSUFFICIENT_STOCK");
     }
 }

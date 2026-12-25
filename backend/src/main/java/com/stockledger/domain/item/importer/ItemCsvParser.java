@@ -30,7 +30,8 @@ public final class ItemCsvParser {
             Map.entry("sku", "sku"), Map.entry("이름", "name"), Map.entry("name", "name"),
             Map.entry("단위", "unit"), Map.entry("unit", "unit"), Map.entry("분류", "category"),
             Map.entry("category", "category"), Map.entry("바코드", "barcode"), Map.entry("barcode", "barcode"),
-            Map.entry("초기재고", "opening"), Map.entry("opening", "opening"));
+            Map.entry("초기재고", "opening"), Map.entry("opening", "opening"),
+            Map.entry("유통기한", "expiresOn"), Map.entry("expireson", "expiresOn"));
 
     private static final List<Map.Entry<String, String>> REQUIRED =
             List.of(Map.entry("sku", "SKU"), Map.entry("name", "이름"), Map.entry("unit", "단위"));

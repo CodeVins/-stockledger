@@ -8,11 +8,11 @@ import { fmtQty } from '../../lib/format'
 type Status = 'NEW' | 'EXISTS' | 'ERROR'
 interface ImportRow {
   line: number; sku: string; name: string; unit: string; category: string | null; barcode: string | null
-  opening: number | null; status: Status; errors: string[]
+  opening: number | null; expiresOn: string | null; status: Status; errors: string[]
 }
 interface ImportPreview { newCount: number; existsCount: number; errorCount: number; rows: ImportRow[] }
 
-const TEMPLATE = 'SKU,이름,단위,분류,바코드,초기재고\r\nBEAN-A,원두 A,kg,재료,8801234567890,10\r\nCUP-12,컵 12oz,개,포장재,,\r\n'
+const TEMPLATE = 'SKU,이름,단위,분류,바코드,초기재고,유통기한\r\nBEAN-A,원두 A,kg,재료,8801234567890,10,\r\nMILK-1,우유 1L,팩,유제품,,12,2027-01-10\r\nCUP-12,컵 12oz,개,포장재,,,\r\n'
 
 /** 양식 내려받기: 엑셀에서 한글이 깨지지 않게 UTF-8 BOM. */
 function downloadTemplate() {
@@ -93,8 +93,9 @@ export default function ImportPage() {
       <PageTitle actions={<Button variant="neutral" onClick={downloadTemplate}>양식 내려받기</Button>}>CSV로 품목 등록</PageTitle>
       <Card className="mb-4">
         <p className="mb-3 text-slate-800">
-          엑셀에서 <b>SKU·이름·단위</b>(필수), 분류·바코드·초기재고(선택) 열을 채우고 <b>CSV</b>로 저장해 올리세요.
+          엑셀에서 <b>SKU·이름·단위</b>(필수), 분류·바코드·초기재고·유통기한(선택) 열을 채우고 <b>CSV</b>로 저장해 올리세요.
           이미 있는 SKU는 건너뜁니다. 오류가 한 줄이라도 있으면 등록되지 않습니다.
+          <b>유통기한</b>을 넣으면 유통기한 관리 품목으로 등록됩니다.
         </p>
         <div className="grid gap-x-4 md:grid-cols-2">
           <Field label="CSV 파일">
@@ -120,7 +121,7 @@ export default function ImportPage() {
             <Badge tone="muted">이미 있음 {preview.existsCount}</Badge>
             <Badge tone={preview.errorCount ? 'danger' : 'muted'}>오류 {preview.errorCount}</Badge>
           </div>
-          <Table head={['줄', '상태', 'SKU', '이름', '단위', '분류', '바코드', '초기재고', '오류']}>
+          <Table head={['줄', '상태', 'SKU', '이름', '단위', '분류', '바코드', '초기재고', '유통기한', '오류']}>
             {preview.rows.map((r) => (
               <tr key={r.line} className={cx(r.status === 'ERROR' && 'bg-red-50')}>
                 <td className="tabular-nums">{r.line}</td>
@@ -131,6 +132,7 @@ export default function ImportPage() {
                 <td>{r.category ?? '-'}</td>
                 <td>{r.barcode ?? '-'}</td>
                 <td className="text-right tabular-nums">{r.opening == null ? '-' : r.status === 'EXISTS' ? <span className="text-slate-600">{fmtQty(r.opening)} (무시)</span> : fmtQty(r.opening)}</td>
+                <td className="tabular-nums">{r.expiresOn ?? '-'}</td>
                 <td className="font-bold text-red-800">{r.errors.join(' ')}</td>
               </tr>
             ))}
