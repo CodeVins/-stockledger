@@ -58,12 +58,7 @@ public class ItemService {
                 req.barcode() == null ? null : (barcode == null ? "" : barcode), req.active());
         // 묶음: 둘 다 null = 그대로, 이름만 "" = 지우기, 둘 다 있으면 변경
         if (req.packName() != null || req.packSize() != null) {
-            boolean clear = req.packName() != null && req.packName().isBlank() && req.packSize() == null;
-            Pack pack = toPack(req.packName(), req.packSize());
-            if (pack == null && !clear) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT);
-            }
-            item.changePack(pack);
+            item.changePack(toPack(req.packName(), req.packSize()));
         }
         if (req.lotTracked() != null && req.lotTracked() != item.isLotTracked()) {
             // 재고가 남은 채로 바꾸면 로트 합계 = 실재고가 깨진다. 재고 변경은 모두 품목 행을 FOR SHARE로 읽으므로

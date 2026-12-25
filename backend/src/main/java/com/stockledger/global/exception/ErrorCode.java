@@ -51,6 +51,7 @@ public enum ErrorCode {
     PO_LINE_NOT_FOUND(HttpStatus.NOT_FOUND, "발주서 줄을 찾을 수 없습니다."),
     INVALID_PO_STATUS(HttpStatus.CONFLICT, "현재 발주서 상태에서는 할 수 없는 작업입니다."),
     PO_CONFLICT(HttpStatus.CONFLICT, "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요."),
+    PACK_CHANGED(HttpStatus.CONFLICT, "묶음 크기가 바뀐 품목이 있습니다. 줄을 지우고 다시 담아 주세요."),
     RECEIPT_EXCEEDS_ORDER(HttpStatus.BAD_REQUEST, "입고 수량이 남은 주문 수량을 넘습니다."),
     RETURN_EXCEEDS_RECEIVED(HttpStatus.BAD_REQUEST, "반품 수량이 반품 가능한 입고 수량을 넘습니다."),
 
