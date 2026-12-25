@@ -49,6 +49,7 @@
 | 2026-12-22 | A5 현재고: 분류 칩(건수 = 현재고 행 수) + 정렬 5가지(이름순 기본·부족한 순·가용 적은 순·유통기한 빠른 순·SKU순)는 서버에서. 부족한 순은 가용÷안전재고 비율(Claude 판단), 보기는 기기 localStorage `stocks.view`에 기억(창고 제외) |
 | 2026-12-22 | A4 발주서 인쇄: 공급처에 보내는 주문서, 브라우저 인쇄(서버 PDF 아님). 금액은 단가 있는 줄만, 합계는 모든 줄에 단가가 있을 때만(아니면 "단가 미정 품목 있음"). 매장 정보(대표자·사업자번호·주소·전화)·창고 주소 추가, 부가세 없음. 인쇄는 OWNER·MANAGER, 확정 이후 상태만 |
 | 2026-12-25 | B1 단위 환산: 품목마다 묶음 하나(이름·크기)를 두고 발주 줄에 복사(접근 A). 재고·원장·API 수량은 계속 낱개, 묶음 줄의 단가는 묶음 가격. 입고·실사는 묶음+낱개 입력, 권장·자동 발주는 묶음 배수로 올림 |
+| 2026-12-25 | 로트 2단계: 이동은 **출발할 때** 유통기한 빠른 순 자동(요청은 수량만), 날짜별 결과를 `transfer_line_lot`에 저장. 출고·이동 요청은 "지나지 않은 로트 합계 ≥ 할당"을 지킴(Claude 판단, 폐기·반품·실사는 예외). 실사는 날짜별, 안 센 날짜는 그대로. CSV는 품목당 날짜 하나. 수불부 로트 열은 넣지 않음 |
 | 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
@@ -69,11 +70,11 @@
 - [x] A5 현재고 분류 필터·정렬 — 구현 2026-12-22 (브랜치 feature/stock-filter-sort), 브라우저 확인(사장, PC 폭: 칩 합 61 = 건수, 원두 칩 15건, 부족한 순 비율 순, 가용 순 더 보기 후 61줄 정렬·중복 없음, 유통기한 순 지난 로트 먼저, 새로고침 후 분류·정렬 기억, 없어진 분류 기억 → 전체로, 가용 머리 클릭 ▲; 375px iframe에서 페이지 가로 스크롤 없음·칩 줄만 가로 스크롤) ([설계](docs/superpowers/specs/2026-12-22-stock-filter-sort-design.md), [계획](docs/superpowers/plans/2026-12-22-stock-filter-sort.md))
 - [x] B1 단위 환산(묶음) — 구현 2026-12-25 (main 병합), 백엔드 테스트 456개(1개 BENCH 전용 skip), 최종 리뷰(별도 검토자): 소수 묶음 권장 채우기 과주문·실사 저장 응답이 이어 친 낱개를 덮는 문제·목록에 없는 품목 입력 모양 수정. 헤드리스 Edge로 확인(사장: 묶음 등록·지우기, 박스 발주·단위 전환 시 비움, 옛 크기 확정 409 → 다시 담아 확정, 인쇄 금액 / 직원 375px: 1박스+11팩 입고, 날짜 두 개, 실사 두 칸 저장 1번·느린 연결). 실제 휴대폰·인쇄 미리보기는 미확인 ([설계](docs/superpowers/specs/2026-12-25-pack-unit-design.md), [계획](docs/superpowers/plans/2026-12-25-pack-unit.md))
 - [x] 품목 수정에서 분류 비우면 지우기 2026-12-25 — `""` = 지움(바코드와 같은 규칙). 화면은 이미 `""`를 보내고 있어 서버만 수정
+- [x] 로트 2단계(이동·실사·CSV 유통기한) — 구현 2026-12-25 (main 병합), 백엔드 테스트 480개(1개 BENCH 전용 skip), 최종 리뷰(별도 검토자): 실사 화면에서 응답 전에 되돌리거나 비운 값이 서버와 어긋남·"안 센 품목만"이 입력 중인 카드를 없앰·저장 실패한 칸을 빼고 확정됨·도착 줄 상한 수정. 헤드리스 Edge로 확인(직원 375px: 지난 재고 뺀 가용·출발 예상과 확정 날짜·날짜별 도착과 손실·막힘 안내, 실사 날짜별 입력·느린 연결 이어 치기·날짜 추가·지우기 / 사장: 막힌 요청 취소, 실사 확정 창의 날짜, 설정 바뀐 줄 지우기, CSV 오류·등록). 실제 휴대폰은 미확인 ([설계](docs/superpowers/specs/2026-12-25-lot-phase2-design.md), [계획](docs/superpowers/plans/2026-12-25-lot-phase2.md))
 - **다음에 이어서 할 일 (2026-12-22 기록, 사용자가 확인한 목록)** — 새 단계는 설계(brainstorming)부터:
-  1. **로트 2단계(이동·실사·CSV 유통기한 열)** — 설계 승인, 계획 검토 대기(브랜치 feature/lot-phase2, [설계](docs/superpowers/specs/2026-12-25-lot-phase2-design.md), [계획](docs/superpowers/plans/2026-12-25-lot-phase2.md)). 이동은 출발할 때 빠른 순 자동, 수불부 로트 열은 제외
-  2. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
+  1. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
   - A1~A3·A4·A5는 완료. 원래 목록에 B2 이후가 있었는지는 기록이 없고, 사용자가 위 목록이 맞다고 확인(2026-12-22)
-  - main은 origin에 푸시됨(2026-12-25, B1 병합까지). 푸시는 사용자 승인 후
+  - main은 origin에 푸시됨(2026-12-25, 로트 2단계 병합까지). 푸시는 사용자 승인 후
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -99,6 +100,13 @@
 - B1: 낱개로 저장한 초안 줄은 줄 수정에서 묶음으로 못 바꿈(지우고 다시 담기) → 상세 줄에 품목의 현재 묶음을 내려 주면 해결
 - B1: 입고에서 날짜 추가 칸을 ✕로 지울 때, 남은 칸에 잘못된 값이 있었으면 빈칸으로 보이면서 오류가 남음(key가 순번) → 추가 칸에 고정 id
 - B1: CSV 일괄 등록에 묶음 열 없음, 재고 이동은 낱개 입력만
+- 로트 2단계: 출발 안내와 다른 날짜를 실으면 기록이 어긋남(고치는 화면 없음 → 필요하면 방식 B: 출발 전 날짜별 수정)
+- 로트 2단계: 이동 상세의 "지금 출발하면"은 화면 계산(예상) — 확정은 출발할 때 서버가 함
+- 로트 2단계: 실사에서 두 명이 같은 품목을 셀 때 상대가 센 줄은 내가 저장하거나 새로고침해야 보임(1단계부터)
+- 로트 2단계: 실사 저장 요청 하나가 응답 없이 매달리면 뒤의 저장이 모두 기다림(axios timeout 없음 → 실사 요청에 timeout)
+- 로트 2단계: 이동 상세가 줄마다 날짜별 수량을 따로 조회(최대 100번) → `TransferLine.lots`에 `@BatchSize`
+- 로트 2단계: 재고를 다 할당한 뒤 날짜가 지나면 이동 요청의 "보낼 수 있는 양"이 음수로 보임(출고 한도 계산 `cart.ts`도 같은 식) → 0으로 자르기
+- 로트 2단계: 이동 상세에서 로트 조회가 실패하면 "지금 출발하면" 안내가 말없이 빠짐, CSV 유통기한에 연도 범위 검사 없음(`0207-01-10` 통과)
 - 8: 출고 409 후 폐기 링크로 담긴 줄의 "가용"은 출고 화면에서 받은 값 그대로(그사이 바뀌었으면 옛 값, 서버가 다시 검사)
 - 8: 폐기 줄에서 로트를 직접 고르면 줄 검사는 여전히 품목 전체 가용과 비교(초과는 서버 409)
 - 8: 유통기한 관리 표시를 바꾸기 전 원장 행을 정정하면 `EXPIRY_REQUIRED`·`INVALID_INPUT`(이유가 안 보임)
@@ -175,9 +183,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | --- | --- | --- |
 | `POST /api/transfers` `{fromWarehouseId,toWarehouseId,memo,lines:[{itemId,qty}]}` | 전체 | 201. 출발 창고 allocated +qty(가용 부족 409 `INSUFFICIENT_STOCK`), 원장 없음. 같은 창고 400 `SAME_WAREHOUSE_TRANSFER` |
 | `POST /api/transfers/{id}/ship` | 전체 | 출발 창고 on_hand·allocated −qty + 원장 TRANSFER_OUT, 도착 창고 in_transit +qty(원장 없음, 잔액 행 자동 생성) |
-| `POST /api/transfers/{id}/receive` `{lines:[{lineId,receivedQty}],memo}` | 전체 | 모든 줄 한 번씩. 도착 창고 on_hand +보낸·in_transit −보낸 + TRANSFER_IN, 손실(보낸 − 받은) > 0이면 on_hand −손실 + ADJUSTMENT/TRANSIT_LOSS. 초과 400 `RECEIVED_EXCEEDS_SHIPPED` |
+| `POST /api/transfers/{id}/receive` `{lines:[{lineId,receivedQty,expiresOn}],memo}` | 전체 | 모든 줄 한 번씩(최대 10,000줄). 관리 품목은 실린 날짜마다 한 줄(날짜 없으면 400 `EXPIRY_REQUIRED`, 빠짐·겹침·모르는 날짜 400 `INVALID_INPUT`). 도착 창고 on_hand +보낸·in_transit −보낸 + TRANSFER_IN, 손실(보낸 − 받은) > 0이면 on_hand −손실 + ADJUSTMENT/TRANSIT_LOSS. 초과 400 `RECEIVED_EXCEEDS_SHIPPED` |
 | `POST /api/transfers/{id}/cancel` | OWNER·MANAGER | REQUESTED만. 출발 창고 allocated −qty |
-| `GET /api/transfers?status=&fromWarehouseId=&toWarehouseId=` · `GET /api/transfers/{id}` | 전체 | 최신순 20건, 창고 이름·줄 수·손실 여부 / 줄·처리자 이름 |
+| `GET /api/transfers?status=&fromWarehouseId=&toWarehouseId=` · `GET /api/transfers/{id}` | 전체 | 최신순 20건, 창고 이름·줄 수·손실 여부 / 줄(`unit`·`lotTracked`·출발 뒤 `lots[{expiresOn,qty,receivedQty,lostQty}]`)·처리자 이름 |
 
 이동 상태 전이는 잔액보다 먼저 flush(`lockDocument`) → 같은 이동을 다른 키로 동시에 처리하면 늦은 쪽이 잔액을 건드리기 전에 409 `TRANSFER_CONFLICT`. 보존 법칙: 품목별 모든 창고 on_hand + in_transit = 처음 − 누적 손실.
 
@@ -193,9 +201,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | 경로 | 권한 | 비고 |
 | --- | --- | --- |
 | `POST /api/stock-counts` `{warehouseId,memo}` | 전체 | 201. 진행 중이면 409 `COUNT_ALREADY_OPEN` |
-| `GET /api/stock-counts?warehouseId=&status=` · `GET /api/stock-counts/{id}` | 전체 | 최신순 20건, 줄 수·차이 줄 수 / 줄: 센 수량·book·차이·처리자 |
-| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty}` · `DELETE` 같은 경로 | 전체 | 화면은 칸을 비우면 DELETE. 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
-| `POST /api/stock-counts/{id}/complete` | OWNER·MANAGER | Idempotency-Key 필수. 차이(센 − book) ≠ 0인 줄만 on_hand ± 차이 + 원장 ADJUSTMENT/COUNT, ref_type=STOCK_COUNT(정정 불가). 가용 부족 시 전부 롤백 409 |
+| `GET /api/stock-counts?warehouseId=&status=` · `GET /api/stock-counts/{id}` | 전체 | 최신순 20건, 센 품목 수·차이 품목 수(날짜 여러 줄도 한 품목) / 줄: 센 수량·book·차이·처리자·`lotTracked`·`expiresOn` |
+| `PUT /api/stock-counts/{id}/lines/{itemId}` `{countedQty,expiresOn}` · `DELETE` 같은 경로`?expiresOn=` | 전체 | 관리 품목은 날짜마다 한 줄(필수 400 `EXPIRY_REQUIRED`, 비관리는 금지 400), book = 그 로트 수량. 화면은 칸을 비우면 DELETE. 입력 순간의 on_hand를 `book_qty`로 저장, 같은 품목은 덮어쓰기. 키 없음(덮어쓰기라 멱등) |
+| `POST /api/stock-counts/{id}/complete` | OWNER·MANAGER | Idempotency-Key 필수. 차이(센 − book) ≠ 0인 줄만 on_hand ± 차이 + 원장 ADJUSTMENT/COUNT, ref_type=STOCK_COUNT(정정 불가). 한 품목 안에서는 늘리는 줄 먼저(합계가 같은 날짜 교정이 할당에 막히지 않게). 가용·로트 부족 시 전부 롤백 409. 센 뒤 관리 설정이 바뀐 줄에 차이가 있으면 409 `COUNT_LINE_OUTDATED`(품목 이름 포함) |
 | `POST /api/stock-counts/{id}/cancel` | OWNER·MANAGER | OPEN만 |
 
 실사 잠금: 줄 입력은 실사 행 `FOR SHARE`(여러 명이 동시에 세도 됨), 확정·취소는 `FOR UPDATE` 후 줄을 읽는다 → 확정 중 들어온 입력은 기다렸다가 409.
@@ -206,7 +214,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `POST /api/items/import/preview` | 저장 없음. `{newCount,existsCount,errorCount,rows:[{line,sku,…,opening,status NEW·EXISTS·ERROR,errors[]}]}` |
 | `POST /api/items/import` | Idempotency-Key 필수(이미 있는 SKU 줄의 초기재고는 무시, 창고도 요구하지 않음)(지문 = 파일 SHA-256 + warehouseId), 201. 다시 검증해 ERROR가 있으면 400 `{code:IMPORT_INVALID,message,preview}`로 아무것도 안 만듦. NEW만 품목 생성 + 초기재고 > 0이면 ADJUSTMENT/OPENING 원장(메모 "CSV 일괄 등록"). 그사이 생긴 SKU는 EXISTS로 건너뜀 |
 
-파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
+파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고·유통기한 선택. 유통기한이 있으면 관리 품목으로 만들고 초기재고를 그 로트로, `2027-01-10`·`.`·`/` 구분, 초기재고 없이 날짜만 있으면 오류), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 
 **묶음(B1)**: `item.pack_name·pack_size`(V10, 둘 다 있거나 둘 다 NULL)를 발주 줄 저장 때 `purchase_order_line`에 복사하고 확정 뒤에는 바꾸지 않는다. **수량은 DB·API 모두 낱개**, 묶음 줄의 `unitPrice`만 묶음 하나의 가격(낱개로 나누면 금액이 틀어져서). 권장·자동 발주는 `Pack.ceil`로 묶음 배수로 올림(정책 값은 그대로). 응답 `packName·packSize`: 품목·`StockRow`·실사 줄·권장은 품목의 현재 값, 발주 줄은 복사된 값. 출고·폐기·반품·이동·초기재고는 낱개만.
 
@@ -217,14 +225,16 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | --- | --- |
 | 들어오는 업무 `expiresOn`: 초기재고, 고객 반품(단건·일괄 줄마다), 입고 줄(`{lineId,qty,expiresOn}`, 날짜가 여럿이면 같은 lineId를 날짜마다 한 줄) | 관리 품목은 필수 400 `EXPIRY_REQUIRED`, 비관리 품목에 보내면 400 `INVALID_INPUT` |
 | 폐기 `lotId`(단건·일괄 줄마다) | 없으면 유통기한 빠른 순(지난 로트 포함). 다른 품목·창고 로트 404 `LOT_NOT_FOUND`, 모자라면 409 `INSUFFICIENT_STOCK`. 일괄은 로트가 다르면 같은 품목 두 줄 허용 |
-| 출고 | 오늘(KST) 이전 로트 제외, 빠른 순으로 나눠 뺌(원장도 로트마다 한 행). 지난 로트까지 합하면 충분하면 409 `EXPIRED_STOCK_ONLY`. `lotId`를 보내면 400 |
+| 출고 | 오늘(KST) 이전 로트 제외, 빠른 순으로 나눠 뺌(원장도 로트마다 한 행). 지난 로트까지 합하면 충분하면 409 `EXPIRED_STOCK_ONLY`. 이동 요청이 잡아 둔 할당만큼은 지나지 않은 로트에 남겨야 함(폐기·공급처 반품·실사는 이 검사 없음). `lotId`를 보내면 400 |
 | 공급처 반품 · 정정 | 공급처 반품은 빠른 순(지난 것 포함). 정정은 원래 행의 로트로 되돌림 |
-| 이동 요청 · 실사 줄 입력 · 실사 확정(차이 있는 관리 품목 줄) | 관리 품목이면 409 `LOT_NOT_SUPPORTED` (2단계) |
+| 이동(2단계) | 요청은 할당만(지나지 않은 로트 합계 < 할당이면 409), 출발이 지나지 않은 로트를 빠른 순으로 빼 `transfer_line_lot`에 날짜별 저장, 도착·손실은 그 날짜 로트로. 이동 중에는 로트 행이 없고 `in_transit`만. 요청 뒤 날짜가 지나면 출발 409 `EXPIRED_STOCK_ONLY` → 취소 후 폐기. 이동 중에 지난 것은 도착 허용 |
+| 실사(2단계) | 날짜별 줄(위 실사 표). 안 센 날짜는 그대로 |
+| `GET /api/lots?warehouseId=&itemIds=1,2` | 여러 품목(1~100)의 남은 로트 `[{itemId,lotId,expiresOn,onHand,status}]`(실사·이동 화면) |
 | `GET /api/stocks/{itemId}/lots?warehouseId=` | 남은 로트(on_hand > 0) `[{lotId,expiresOn,onHand,status}]`, status `EXPIRED`·`SOON`(오늘~3일 뒤)·`OK` |
 | `GET /api/lots/expiring?warehouseId=`(선택) | 지남+임박, 활성 품목·창고, 유통기한·품목명 순 최대 50 |
 | 응답 필드 | `MovementResponse.lots[{lotId,expiresOn,qty}]`(qty = 원장 행 합), `StockRow.lotTracked·nextExpiresOn·expiredQty`, `LedgerRow.expiresOn`, 발주서 줄 `lotTracked` |
 
-로트 처리는 `StockService.applyOne`에서 잔액 전략 다음에 `LotAllocator`(JdbcTemplate, 로트 행을 (expires_on, id) 순으로 `FOR UPDATE`)가 한다. 모든 변경이 `lot_tracked`를 품목 행 `FOR SHARE`로 읽고(표시 전환은 품목 행 `FOR UPDATE` 후 잔액 확인 → 동시 변경과 직렬화, 잔액 행은 잠그지 않아 교착 없음), 관리 품목의 할당·이동중 변경은 409 `LOT_NOT_SUPPORTED`. 원장은 로트마다 한 행(`stock_ledger.lot_id`). 일괄 업무의 `EXPIRED_STOCK_ONLY`도 품목 이름을 붙인다. 불변식: 관리 품목은 로트 on_hand 합 = 잔액 on_hand, 로트마다 원장(lot_id) 합 = 로트 on_hand → `ledgerReconcileJob`이 `LedgerMismatch.kind`(`BALANCE`·`LOT_SUM`·`LOT_LEDGER`)로 함께 검사. 테이블 `stock_lot`(V8, 유니크 `(item_id, warehouse_id, expires_on)`, `CHECK on_hand >= 0`).
+로트 처리는 `StockService.applyOne`에서 잔액 전략 다음에 `LotAllocator`(JdbcTemplate, 로트 행을 (expires_on, id) 순으로 `FOR UPDATE`)가 한다. 모든 변경이 `lot_tracked`를 품목 행 `FOR SHARE`로 읽고(표시 전환은 품목 행 `FOR UPDATE` 후 잔액 확인 → 동시 변경과 직렬화, 잔액 행은 잠그지 않아 교착 없음). 나가는 변경도 `StockChange.expiresOn`으로 그 날짜 로트를 지정할 수 있다(이동 손실·실사 전용, 출고는 금지). 원장은 로트마다 한 행(`stock_ledger.lot_id`). 일괄 업무의 `EXPIRED_STOCK_ONLY`도 품목 이름을 붙인다. 불변식: 관리 품목은 로트 on_hand 합 = 잔액 on_hand, 로트마다 원장(lot_id) 합 = 로트 on_hand → `ledgerReconcileJob`이 `LedgerMismatch.kind`(`BALANCE`·`LOT_SUM`·`LOT_LEDGER`)로 함께 검사. 테이블 `stock_lot`(V8, 유니크 `(item_id, warehouse_id, expires_on)`, `CHECK on_hand >= 0`).
 
 **문서 기반 원장**: `StockChange`·원장의 `ref_type/ref_id`가 있는 행(입고·공급처 반품·이동)은 `/api/ledger/{id}/reverse` 불가 409 `REVERSE_NOT_ALLOWED` — 문서 수량과 원장이 어긋나지 않게. 입고·반품은 `PurchaseOrderService.getForChange`(`OPTIMISTIC_FORCE_INCREMENT`)로 읽어 줄 수량만 바뀌어도 발주서 version이 오른다(동시 부분 입고의 수량 유실 방지).
 
@@ -242,7 +252,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **인증 (5단계에서 바꿈)**: `JwtAuthenticationFilter`가 토큰 검증 후 회원을 PK로 다시 읽는다. 비활성이면 401, 역할·매장은 DB 값 → 비활성화·강등이 다음 요청부터 적용. 토큰 수명 `P7D`.
 
-**화면 규칙**: 입고·실사 수량은 `PackQtyInput`(밖으로는 낱개 합계 글자, 두 칸을 모두 벗어나야 onBlur, 묶음 칸 Enter는 낱개 칸으로). 묶음 계산은 `format.ts`의 `splitPack`·`joinPack`·`packsFor`(1000배 정수)로만 하고 직접 나누지 않는다. 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 출고·폐기·반품은 담기 목록(`lib/cart.ts`) + 일괄 API만 쓴다(목록이 비었을 때만 검색이 펼쳐지고, 그 뒤엔 "+ 품목 더 담기" 시트). 앱 아이콘은 `node checks/make-icons.mjs`로 다시 만든다. `tsconfig`의 `allowImportingTsExtensions`는 `npm run check`(node)가 lib 파일끼리 `.ts` 확장자로 가져오게 하려는 것. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
+**화면 규칙**: 입고·실사 수량은 `PackQtyInput`(밖으로는 낱개 합계 글자, 두 칸을 모두 벗어나야 onBlur, 묶음 칸 Enter는 낱개 칸으로). 묶음 계산은 `format.ts`의 `splitPack`·`joinPack`·`packsFor`(1000배 정수)로만 하고 직접 나누지 않는다. 실사 저장·확정은 `CountPages`의 `inOrder`로 한 번에 하나씩(늦은 응답이 방금 저장한 칸을 비우지 않게), 저장 못 한 칸이 있으면 확정을 막는다. 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 출고·폐기·반품은 담기 목록(`lib/cart.ts`) + 일괄 API만 쓴다(목록이 비었을 때만 검색이 펼쳐지고, 그 뒤엔 "+ 품목 더 담기" 시트). 앱 아이콘은 `node checks/make-icons.mjs`로 다시 만든다. `tsconfig`의 `allowImportingTsExtensions`는 `npm run check`(node)가 lib 파일끼리 `.ts` 확장자로 가져오게 하려는 것. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
 
 **알려진 한계 (1단계에서 받아들임)**
 - 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).
