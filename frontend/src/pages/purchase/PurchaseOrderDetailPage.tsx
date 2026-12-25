@@ -4,7 +4,7 @@ import { useSession } from '../../auth/Session'
 import { ConfirmSheet, Sheet } from '../../components/Pickers'
 import { Button, Card, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput, Select, Table } from '../../components/ui'
 import { api, errorMessage, useApi, useKeyedPost } from '../../lib/api'
-import { canPrintPo, fmtDate, fmtDateTime, fmtQty, parseQty } from '../../lib/format'
+import { canPrintPo, fmtDate, fmtDateTime, fmtQty, packText, parseQty, splitPack } from '../../lib/format'
 import type { PoDetail } from '../../lib/types'
 import LinesEditor, { toLineRequests, type EditLine } from './LinesEditor'
 import { PoBadges } from './PurchaseOrdersPage'
@@ -85,7 +85,9 @@ export default function PurchaseOrderDetailPage() {
           <>
             <Button size="lg" disabled={busy} onClick={() => transition('confirm', '확정', '이 발주서를 확정(주문)할까요?')}>확정(주문)</Button>
             <Button variant="neutral" size="lg" onClick={() => setEditing(po.lines.map((l) => ({
-              itemId: l.itemId, sku: l.sku, name: l.itemName, qty: String(l.orderedQty), unitPrice: l.unitPrice == null ? '' : String(l.unitPrice),
+              itemId: l.itemId, sku: l.sku, name: l.itemName, unitPrice: l.unitPrice == null ? '' : String(l.unitPrice), unit: l.unit,
+              qty: String(l.packSize == null ? l.orderedQty : splitPack(l.orderedQty, l.packSize).packs),
+              packName: l.packName, packSize: l.packSize, byPack: l.packSize != null,
             })))}>줄 수정</Button>
           </>
         )}
@@ -117,11 +119,11 @@ export default function PurchaseOrderDetailPage() {
             {po.lines.map((l) => (
               <tr key={l.lineId}>
                 <td><span className="font-bold">{l.itemName}</span> <span className="text-sm text-slate-700">{l.sku}</span></td>
-                <td className="text-right"><Qty value={l.orderedQty} /></td>
+                <td className="text-right">{l.packSize == null ? <Qty value={l.orderedQty} /> : <b className="tabular-nums">{packText(l.orderedQty, l.unit, l)}</b>}</td>
                 <td className="text-right"><Qty value={l.receivedQty} className="text-green-800" /></td>
                 <td className="text-right">{l.returnedQty > 0 ? <Qty value={l.returnedQty} className="text-red-700" /> : '-'}</td>
                 <td className="text-right text-lg">{l.remaining > 0 ? <Qty value={l.remaining} /> : '0'}</td>
-                <td className="text-right tabular-nums">{l.unitPrice == null ? '-' : fmtQty(l.unitPrice)}</td>
+                <td className="text-right tabular-nums">{l.unitPrice == null ? '-' : fmtQty(l.unitPrice)}{l.unitPrice != null && l.packName && `/${l.packName}`}</td>
               </tr>
             ))}
           </Table>

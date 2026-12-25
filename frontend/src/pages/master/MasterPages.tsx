@@ -5,7 +5,7 @@ import { useSession } from '../../auth/Session'
 import { Sheet, useDebounced } from '../../components/Pickers'
 import { Badge, Button, Card, Choice, Empty, Field, Input, Loading, Notice, PageTitle, QtyInput, Select, Table } from '../../components/ui'
 import { api, errorMessage, useApi, usePaged } from '../../lib/api'
-import { fmtQty, parseQty, roleLabel, suggestionText } from '../../lib/format'
+import { fmtQty, packText, parseQty, roleLabel, suggestionText } from '../../lib/format'
 import type { Item, Member, ReorderSuggestion, Role, StockPolicy, Supplier, Warehouse, WarehouseType } from '../../lib/types'
 
 const ActiveBadge = ({ active }: { active: boolean }) => <Badge tone={active ? 'ok' : 'muted'}>{active ? '사용 중' : '사용 안 함'}</Badge>
@@ -49,17 +49,20 @@ function ActiveToggle({ value, onChange }: { value: boolean; onChange: (v: boole
 
 /* ───────── 품목 ───────── */
 
+const NEW_ITEM = { sku: '', name: '', unit: '', category: '', barcode: '', lotTracked: false, packName: '', packSize: '' }
+
 export function ItemsPage() {
   const [keyword, setKeyword] = useState('')
   const [showInactive, setShowInactive] = useState(false)
   const q = useDebounced(keyword)
   const { rows, loading, error, hasMore, more, reload } = usePaged<Item>('/items', { keyword: q, active: showInactive ? undefined : true })
   const [adding, setAdding] = useState(false)
-  const [f, setF] = useState({ sku: '', name: '', unit: '', category: '', barcode: '', lotTracked: false })
+  const [f, setF] = useState(NEW_ITEM)
+  const pack = packInput(f)
 
   return (
     <>
-      <PageTitle actions={<><Link to="/items/import"><Button variant="neutral">CSV로 등록</Button></Link><Button onClick={() => { setF({ sku: '', name: '', unit: '', category: '', barcode: '', lotTracked: false }); setAdding(true) }}>+ 품목 추가</Button></>}>품목</PageTitle>
+      <PageTitle actions={<><Link to="/items/import"><Button variant="neutral">CSV로 등록</Button></Link><Button onClick={() => { setF(NEW_ITEM); setAdding(true) }}>+ 품목 추가</Button></>}>품목</PageTitle>
       <Card className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
         <Input type="search" placeholder="품목 이름 또는 SKU" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
         <label className="flex min-h-12 items-center gap-2 font-bold">
@@ -85,12 +88,13 @@ export function ItemsPage() {
         </>
       )}
       {adding && (
-        <FormSheet title="품목 추가" onClose={() => setAdding(false)} valid={!!(f.sku.trim() && f.name.trim() && f.unit.trim())}
-          save={() => api.post('/items', { ...f, category: f.category.trim() || null, barcode: f.barcode.trim() || null }).then(reload)}>
+        <FormSheet title="품목 추가" onClose={() => setAdding(false)} valid={!!(f.sku.trim() && f.name.trim() && f.unit.trim() && pack)}
+          save={() => api.post('/items', { ...f, category: f.category.trim() || null, barcode: f.barcode.trim() || null, packName: pack?.packName || null, packSize: pack?.packSize }).then(reload)}>
           <Field label="SKU (품목 코드)" hint="나중에 바꿀 수 없습니다"><Input required maxLength={50} value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
           <Field label="이름"><Input required maxLength={100} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="단위" hint="예: kg, 개, 팩, 박스"><Input required maxLength={20} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
           <Field label="분류 (선택)"><Input maxLength={50} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></Field>
+          <PackFields name={f.packName} size={f.packSize} unit={f.unit} onChange={(p) => setF({ ...f, ...p })} />
           <BarcodeField value={f.barcode} onChange={(barcode) => setF({ ...f, barcode })} />
           <LotToggle value={f.lotTracked} onChange={(lotTracked) => setF({ ...f, lotTracked })} />
         </FormSheet>
@@ -106,7 +110,7 @@ export function ItemDetailPage() {
   const { data: item, error, setData } = useApi<Item>(`/items/${id}`)
   const { data: policies, reload: reloadPolicies } = useApi<StockPolicy[]>(`/items/${id}/policies`)
   const { data: suppliers } = useApi<Supplier[]>('/suppliers', { active: true })
-  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; barcode: string; active: boolean; lotTracked: boolean }>()
+  const [edit, setEdit] = useState<{ name: string; unit: string; category: string; barcode: string; active: boolean; lotTracked: boolean; packName: string; packSize: string }>()
   const [pol, setPol] = useState<{ warehouse: Warehouse; supplierId: string; safetyStock: string; reorderQty: string }>()
 
   if (error) return <Notice kind="error">{error}</Notice>
@@ -114,6 +118,7 @@ export function ItemDetailPage() {
 
   const safety = pol && parseQty(pol.safetyStock, true)
   const reorder = pol && parseQty(pol.reorderQty)
+  const editPack = edit && packInput(edit)
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -121,12 +126,13 @@ export function ItemDetailPage() {
       <Card className="mb-4">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-lg">
           <dt className="font-bold">단위</dt><dd>{item.unit}</dd>
+          <dt className="font-bold">묶음</dt><dd>{item.packSize == null ? '-' : `1${item.packName} = ${fmtQty(item.packSize)}${item.unit}`}</dd>
           <dt className="font-bold">분류</dt><dd>{item.category ?? '-'}</dd>
           <dt className="font-bold">바코드</dt><dd>{item.barcode ?? '-'}</dd>
           <dt className="font-bold">유통기한</dt><dd>{item.lotTracked ? '관리함' : '관리 안 함'}</dd>
         </dl>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', barcode: item.barcode ?? '', active: item.active, lotTracked: item.lotTracked })}>품목 수정</Button>
+          <Button variant="neutral" onClick={() => setEdit({ name: item.name, unit: item.unit, category: item.category ?? '', barcode: item.barcode ?? '', active: item.active, lotTracked: item.lotTracked, packName: item.packName ?? '', packSize: item.packSize == null ? '' : String(item.packSize) })}>품목 수정</Button>
           <Link to={`/stocks/${item.id}/ledger`}><Button variant="neutral">기록(원장) 보기</Button></Link>
         </div>
       </Card>
@@ -156,11 +162,12 @@ export function ItemDetailPage() {
       </Table>
 
       {edit && (
-        <FormSheet title="품목 수정" onClose={() => setEdit(undefined)} valid={!!(edit.name.trim() && edit.unit.trim())}
-          save={() => api.patch<Item>(`/items/${id}`, { ...edit, category: edit.category.trim(), barcode: edit.barcode.trim() }).then((r) => setData(r.data))}>
+        <FormSheet title="품목 수정" onClose={() => setEdit(undefined)} valid={!!(edit.name.trim() && edit.unit.trim() && editPack)}
+          save={() => api.patch<Item>(`/items/${id}`, { ...edit, category: edit.category.trim(), barcode: edit.barcode.trim(), ...editPack }).then((r) => setData(r.data))}>
           <Field label="이름"><Input maxLength={100} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <Field label="단위"><Input maxLength={20} value={edit.unit} onChange={(e) => setEdit({ ...edit, unit: e.target.value })} /></Field>
           <Field label="분류"><Input maxLength={50} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} /></Field>
+          <PackFields name={edit.packName} size={edit.packSize} unit={edit.unit} onChange={(p) => setEdit({ ...edit, ...p })} />
           <BarcodeField value={edit.barcode} onChange={(barcode) => setEdit({ ...edit, barcode })} />
           <LotToggle value={edit.lotTracked} onChange={(lotTracked) => setEdit({ ...edit, lotTracked })}
             hint="재고가 0일 때만 바꿀 수 있습니다(실재고·이동 대기·이동 중 모두 0)" />
@@ -179,7 +186,7 @@ export function ItemDetailPage() {
             </Select>
           </Field>
           <Field label={`안전재고 (${item.unit})`} hint="이보다 적으면 미달로 표시"><QtyInput value={pol.safetyStock} onChange={(e) => setPol({ ...pol, safetyStock: e.target.value })} /></Field>
-          <Field label={`발주 수량 (${item.unit})`} hint="자동 발주 때 주문할 양"><QtyInput value={pol.reorderQty} onChange={(e) => setPol({ ...pol, reorderQty: e.target.value })} /></Field>
+          <Field label={`발주 수량 (${item.unit})`} hint={item.packSize == null ? '자동 발주 때 주문할 양' : `자동 발주 때 주문할 양(${item.packName} 단위로 올림)`}><QtyInput value={pol.reorderQty} onChange={(e) => setPol({ ...pol, reorderQty: e.target.value })} /></Field>
         </FormSheet>
       )}
     </div>
@@ -341,6 +348,32 @@ function BarcodeField({ value, onChange }: { value: string; onChange: (v: string
   )
 }
 
+/** 묶음 두 칸 → 요청 값. 둘 다 비면 빈 이름(수정에서는 지우기), 하나만 있거나 숫자가 아니면 null. */
+function packInput(f: { packName: string; packSize: string }): { packName: string; packSize: number | null } | null {
+  const packName = f.packName.trim()
+  if (!packName && !f.packSize.trim()) return { packName: '', packSize: null }
+  const packSize = parseQty(f.packSize)
+  return packName && packSize != null ? { packName, packSize } : null
+}
+
+function PackFields({ name, size, unit, onChange }: {
+  name: string; size: string; unit: string; onChange: (p: { packName?: string; packSize?: string }) => void
+}) {
+  return (
+    <fieldset className="mb-4">
+      <legend className="mb-1 font-bold">묶음 (선택)</legend>
+      <div className="flex items-center gap-2 text-lg font-bold">
+        1 <Input maxLength={20} placeholder="박스" aria-label="묶음 이름" className="min-w-0 flex-1" value={name} onChange={(e) => onChange({ packName: e.target.value })} />
+        = <Input inputMode="decimal" placeholder="24" aria-label="묶음 하나의 수량" className="min-w-0 flex-1 text-right" value={size} onChange={(e) => onChange({ packSize: e.target.value })} />
+        <span className="max-w-20 shrink-0 break-all">{unit.trim() || '단위'}</span>
+      </div>
+      {packInput({ packName: name, packSize: size })
+        ? <p className="mt-1 text-sm text-slate-700">박스로 사서 낱개로 쓰는 품목이면 적어 주세요. 재고는 계속 {unit.trim() || '위 단위'}(으)로 셉니다</p>
+        : <p className="mt-1 text-sm font-bold text-red-700">묶음 이름과 0보다 큰 수량(소수 3자리까지)을 함께 적어 주세요</p>}
+    </fieldset>
+  )
+}
+
 /** 정책 표의 권장 발주 수량(정책 공급처 리드타임 기준). 근거는 마우스를 올리면 보인다. */
 function SuggestCell({ itemId, warehouseId, supplierId, unit }: { itemId: number; warehouseId: number; supplierId: number; unit: string }) {
   const { data } = useApi<ReorderSuggestion[]>('/purchase-orders/suggestions', { warehouseId, supplierId, itemIds: itemId })
@@ -349,7 +382,7 @@ function SuggestCell({ itemId, warehouseId, supplierId, unit }: { itemId: number
   const text = suggestionText(s, unit)
   return s.suggestedQty == null
     ? <span className="text-slate-600" title={text}>기록 부족</span>
-    : <span className="font-bold tabular-nums text-blue-900" title={text}>{fmtQty(s.suggestedQty)} {unit}</span>
+    : <span className="font-bold tabular-nums text-blue-900" title={text}>{packText(s.suggestedQty, unit, s)}</span>
 }
 
 /** 유통기한 관리 켜기. 켜면 입고·반품 때 날짜를 받고 출고는 빠른 날짜부터, 지난 재고는 출고되지 않는다. */
