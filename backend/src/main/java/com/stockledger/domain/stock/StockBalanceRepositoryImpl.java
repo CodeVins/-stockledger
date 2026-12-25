@@ -58,7 +58,8 @@ public class StockBalanceRepositoryImpl implements StockBalanceRepositoryCustom 
                         stockPolicy.safetyStock, item.lotTracked,
                         nextExpiry,
                         JPAExpressions.select(stockLot.onHand.sum().coalesce(BigDecimal.ZERO)).from(stockLot)
-                                .where(sameLot(), stockLot.expiresOn.lt(LocalDate.now(KST))))))
+                                .where(sameLot(), stockLot.expiresOn.lt(LocalDate.now(KST))),
+                        item.packName, item.packSize)))
                 .where(where)
                 .orderBy(order(cond.sort(), nextExpiry))
                 .offset(pageable.getOffset())

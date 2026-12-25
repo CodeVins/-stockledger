@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -46,6 +47,13 @@ public class Item extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean lotTracked;
 
+    /** 묶음 이름·크기는 함께만 있다(없으면 둘 다 null). 재고 수량은 묶음과 상관없이 unit 단위. */
+    @Column(length = 20)
+    private String packName;
+
+    @Column(precision = 12, scale = 3)
+    private BigDecimal packSize;
+
     public Item(Long storeId, String sku, String name, String unit, String category, String barcode) {
         this.storeId = storeId;
         this.sku = sku;
@@ -59,6 +67,17 @@ public class Item extends BaseTimeEntity {
                 boolean lotTracked) {
         this(storeId, sku, name, unit, category, barcode);
         this.lotTracked = lotTracked;
+    }
+
+    /** 묶음이 없으면 null. */
+    public Pack getPack() {
+        return Pack.of(packName, packSize);
+    }
+
+    /** null이면 묶음을 지운다. */
+    public void changePack(Pack pack) {
+        this.packName = pack == null ? null : pack.name();
+        this.packSize = pack == null ? null : pack.size();
     }
 
     public void changeLotTracked(boolean lotTracked) {

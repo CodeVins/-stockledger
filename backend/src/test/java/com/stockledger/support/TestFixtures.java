@@ -108,6 +108,13 @@ public final class TestFixtures {
                 .get("id").asLong();
     }
 
+    /** 묶음이 있는 품목(단위 개). 예: 박스/24. */
+    public static Long createPackItem(MockMvc mvc, String token, String sku, String name, String packName,
+                                      String packSize) throws Exception {
+        return postJson(mvc, token, "/api/items", Map.of("sku", sku, "name", name, "unit", "개",
+                "packName", packName, "packSize", packSize), 201).get("id").asLong();
+    }
+
     /** Idempotency-Key 헤더를 붙인 POST. key가 null이면 헤더 없이 보낸다. */
     public static JsonNode postWithKey(MockMvc mvc, String token, String url, Object body, String key,
                                        int expectedStatus) throws Exception {
