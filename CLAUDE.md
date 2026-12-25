@@ -48,6 +48,7 @@
 | 2026-12-19 | 8단계 로트·유통기한 1단계: 로트 = (품목, 창고, 유통기한), 품목별 `lot_tracked` 표시(재고 0일 때만 전환). 출고는 유통기한 빠른 순·오늘 이전 로트 제외(지난 재고뿐이면 409 `EXPIRED_STOCK_ONLY`), 폐기는 로트 지정 또는 빠른 순(지난 것 포함). 이동·실사는 관리 품목이면 409(2단계). 임박 = 3일(Claude 판단) |
 | 2026-12-22 | A5 현재고: 분류 칩(건수 = 현재고 행 수) + 정렬 5가지(이름순 기본·부족한 순·가용 적은 순·유통기한 빠른 순·SKU순)는 서버에서. 부족한 순은 가용÷안전재고 비율(Claude 판단), 보기는 기기 localStorage `stocks.view`에 기억(창고 제외) |
 | 2026-12-22 | A4 발주서 인쇄: 공급처에 보내는 주문서, 브라우저 인쇄(서버 PDF 아님). 금액은 단가 있는 줄만, 합계는 모든 줄에 단가가 있을 때만(아니면 "단가 미정 품목 있음"). 매장 정보(대표자·사업자번호·주소·전화)·창고 주소 추가, 부가세 없음. 인쇄는 OWNER·MANAGER, 확정 이후 상태만 |
+| 2026-12-25 | B1 단위 환산: 품목마다 묶음 하나(이름·크기)를 두고 발주 줄에 복사(접근 A). 재고·원장·API 수량은 계속 낱개, 묶음 줄의 단가는 묶음 가격. 입고·실사는 묶음+낱개 입력, 권장·자동 발주는 묶음 배수로 올림 |
 | 2026-12-14 | 6단계 확장: 실사는 셀 때의 장부와 비교해 차이만 조정(잠금 없음), CSV는 미리보기 후 전부 or 없음(이미 있는 SKU 건너뜀), 권장 발주 수량은 제안만(자동 발주 불변). 권장 공식의 28일·최소 7일·+7일은 Claude 판단 |
 
 ## 진행 상황
@@ -66,13 +67,13 @@
 - [x] 8단계 사소한 점 정리 2026-12-22 — 입고 날짜 나누기(첫 칸 기본 = 남은 주문 − 추가 칸 합, 빈 추가 칸 0, 추가 칸 ✕), 출고 줄에 먼저 나갈 유통기한(`/stocks/{id}/lots`)과 지난 재고 뺀 가용으로 검사, `EXPIRED_STOCK_ONLY` 폐기 링크가 지난 재고 있는 첫 줄을 담아 감. 브라우저 확인(사장, PC 폭: 6+4 날짜별 입고·추가 칸 ✕, 출고 "먼저 01/01"·한도 15(지난 2 제외), 409 후 링크로 폐기에 생크림 담김)
 - [x] A4 발주서 인쇄 — 구현 2026-12-22 (브랜치 feature/po-print), 브라우저 확인(사장, PC 폭: 매장 정보 빈 경고·매장 이름만, 내 정보에서 저장 후 보내는 곳, 창고 주소 납품 장소, 단가 일부 빈 → "단가 미정 품목 있음", 0.5×18,333.33=9,167 합계 94,667원, DRAFT·직원은 버튼 없음·직원 주소 직접 입력은 권한 없음). 실제 인쇄 미리보기(Ctrl+P)는 대화상자라 미확인 ([설계](docs/superpowers/specs/2026-12-22-po-print-design.md), [계획](docs/superpowers/plans/2026-12-22-po-print.md))
 - [x] A5 현재고 분류 필터·정렬 — 구현 2026-12-22 (브랜치 feature/stock-filter-sort), 브라우저 확인(사장, PC 폭: 칩 합 61 = 건수, 원두 칩 15건, 부족한 순 비율 순, 가용 순 더 보기 후 61줄 정렬·중복 없음, 유통기한 순 지난 로트 먼저, 새로고침 후 분류·정렬 기억, 없어진 분류 기억 → 전체로, 가용 머리 클릭 ▲; 375px iframe에서 페이지 가로 스크롤 없음·칩 줄만 가로 스크롤) ([설계](docs/superpowers/specs/2026-12-22-stock-filter-sort-design.md), [계획](docs/superpowers/plans/2026-12-22-stock-filter-sort.md))
+- [x] B1 단위 환산(묶음) — 구현 2026-12-25 (main 병합), 백엔드 테스트 456개(1개 BENCH 전용 skip), 최종 리뷰(별도 검토자): 소수 묶음 권장 채우기 과주문·실사 저장 응답이 이어 친 낱개를 덮는 문제·목록에 없는 품목 입력 모양 수정. 헤드리스 Edge로 확인(사장: 묶음 등록·지우기, 박스 발주·단위 전환 시 비움, 옛 크기 확정 409 → 다시 담아 확정, 인쇄 금액 / 직원 375px: 1박스+11팩 입고, 날짜 두 개, 실사 두 칸 저장 1번·느린 연결). 실제 휴대폰·인쇄 미리보기는 미확인 ([설계](docs/superpowers/specs/2026-12-25-pack-unit-design.md), [계획](docs/superpowers/plans/2026-12-25-pack-unit.md))
 - **다음에 이어서 할 일 (2026-12-22 기록, 사용자가 확인한 목록)** — 새 단계는 설계(brainstorming)부터:
-  1. **B1 단위 환산** — 다음 작업. 시작 시 "왜·어떤 상황(예: 박스로 사서 개로 쓰기)"부터 묻기
-  2. (작은 수정, B1 전후 아무 때나) 품목 수정에서 분류 비우면 지우기(`""` = 지움, 바코드와 같은 규칙) — A5 검토에서 발견, 사용자에게 제안만 함
-  3. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열) — 필요해지면
-  4. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
+  1. (작은 수정, 아무 때나) 품목 수정에서 분류 비우면 지우기(`""` = 지움, 바코드와 같은 규칙) — A5 검토에서 발견, 사용자에게 제안만 함
+  2. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열) — 필요해지면
+  3. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
   - A1~A3·A4·A5는 완료. 원래 목록에 B2 이후가 있었는지는 기록이 없고, 사용자가 위 목록이 맞다고 확인(2026-12-22)
-  - main은 origin에 푸시됨(2026-12-22, A5 병합 128a043 이후 커밋까지). 푸시는 사용자 승인 후
+  - main은 origin에 푸시됨(2026-12-25, B1 병합까지). 푸시는 사용자 승인 후
 
 **다음에 이어서 볼 것** (리뷰에서 미뤄 둔 사소한 점)
 - 3-2: 이동 요청 시 품목 검증이 줄마다 쿼리 1번(최대 100줄) → 일괄 조회로 줄일 수 있음
@@ -96,6 +97,9 @@
 - A4: PDF로 저장하면 파일 이름이 앱 제목("재고노트") → 인쇄 화면에서 `document.title = 발주서_#id`
 - A4: 여러 쪽 발주서의 표 머리 반복·쪽 나눔은 실제 인쇄 미리보기로 사람이 확인 필요
 - A4: 창고가 `Store.blankToNull`을 빌려 씀(도메인 의존), `@Size`가 trim 전에 검사됨(끝 공백 포함 길이 초과면 400), 줄 금액 정수 계산은 한 줄 약 9×10^10원까지 정확
+- B1: 낱개로 저장한 초안 줄은 줄 수정에서 묶음으로 못 바꿈(지우고 다시 담기) → 상세 줄에 품목의 현재 묶음을 내려 주면 해결
+- B1: 입고에서 날짜 추가 칸을 ✕로 지울 때, 남은 칸에 잘못된 값이 있었으면 빈칸으로 보이면서 오류가 남음(key가 순번) → 추가 칸에 고정 id
+- B1: CSV 일괄 등록에 묶음 열 없음, 재고 이동은 낱개 입력만
 - 8: 출고 409 후 폐기 링크로 담긴 줄의 "가용"은 출고 화면에서 받은 값 그대로(그사이 바뀌었으면 옛 값, 서버가 다시 검사)
 - 8: 폐기 줄에서 로트를 직접 고르면 줄 검사는 여전히 품목 전체 가용과 비교(초과는 서버 409)
 - 8: 유통기한 관리 표시를 바꾸기 전 원장 행을 정정하면 `EXPIRY_REQUIRED`·`INVALID_INPUT`(이유가 안 보임)
@@ -108,7 +112,7 @@
 docker-compose.yml        # 로컬 PostgreSQL 17 (db/user/pw: stockledger)
 frontend/                 # Vite + React 19 + TS + Tailwind 4 + react-router + axios (펫케어와 같은 구성, 의존성 추가 금지)
   src/lib/                # api.ts(axios·useApi·usePaged·useKeyedPost), format.ts, types.ts(백엔드 DTO 모양)
-  src/components/         # ui.tsx(Button·Badge·Qty 등 가시성 규칙), Pickers.tsx(품목 고르기·Sheet·ConfirmSheet), Layout.tsx(메뉴·역할)
+  src/components/         # ui.tsx(Button·Badge·Qty 등 가시성 규칙), Pickers.tsx(품목 고르기·Sheet·ConfirmSheet), PackQtyInput.tsx(묶음+낱개 두 칸), Layout.tsx(메뉴·역할)
   src/pages/              # 도메인별 화면
   checks/                 # lib.check.ts(npm run check), seed.mjs(로컬 시연 데이터)
 backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
@@ -134,7 +138,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | `GET /api/store` · `PATCH /api/store` | 전체 · OWNER (`{name,representative,businessNo,address,phone}`, null=유지 `""`=지움, 형식 검사 없음. 화면은 `/me`의 "매장 정보") |
 | `GET·POST /api/members`, `PATCH /api/members/{id}` | OWNER |
 | `GET /api/warehouses·suppliers·items`, `GET /api/items/{id}`, `GET /api/items/{id}/policies` | 전체 (품목·현재고 keyword는 이름·SKU 부분 일치 + 바코드 정확히 일치) |
-| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기. 창고 `address`도 같은 규칙) |
+| `POST·PATCH` 창고·공급처·품목, `PUT /api/items/{id}/policies/{warehouseId}` | OWNER·MANAGER (품목 barcode: 매장 내 유니크 409 `DUPLICATE_BARCODE`, PATCH에서 `""`는 지우기. 창고 `address`도 같은 규칙. 품목 묶음 `packName`·`packSize`는 함께만, 둘 다 없으면 유지, `packName:""`만 보내면 지우기, 하나만 오면 400) |
 
 **API 요약 (2단계 재고)** — 재고를 바꾸는 POST는 모두 `Idempotency-Key` 헤더 필수, 201 + `MovementResponse`
 | 경로 | 권한 | 원장 |
@@ -156,9 +160,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 | --- | --- | --- |
 | `GET /api/purchase-orders?status=&supplierId=&warehouseId=&autoGenerated=` | 전체 | 최신순, 기본 20건, 공급처·창고 이름·줄 수·`itemNames`(줄 순서, 페이지당 쿼리 1번 추가) |
 | `GET /api/purchase-orders/{id}` | 전체 | 줄별 ordered/received/returned/remaining·`unit`, 입고 이력, `supplierContact`·`warehouseAddress`. 인쇄 화면 `/purchase-orders/:id/print`(메뉴 없음, `poAmounts`)이 이것과 `/api/store`로 그림 |
-| `POST /api/purchase-orders` | OWNER·MANAGER | DRAFT. 줄 1~100, 같은 품목 중복 400, 비활성 대상 409 |
+| `POST /api/purchase-orders` | OWNER·MANAGER | DRAFT. 줄 1~100, 같은 품목 중복 400, 비활성 대상 409. 줄 `packSize`(선택) = 화면이 본 묶음 크기: 품목의 현재 값과 다르면 409 `PACK_CHANGED`, `qty`(낱개)가 배수가 아니면 400, null이면 낱개 주문 |
 | `PUT /api/purchase-orders/{id}/lines` | OWNER·MANAGER | DRAFT만, 줄 전체 교체(같은 품목은 제자리 수정) |
-| `POST /api/purchase-orders/{id}/confirm·cancel·close` | OWNER·MANAGER | 확정 시 활성 재확인, expectedAt = 오늘(KST) + 리드타임 |
+| `POST /api/purchase-orders/{id}/confirm·cancel·close` | OWNER·MANAGER | 확정 시 활성·묶음 크기 재확인(다르면 409 `PACK_CHANGED`), expectedAt = 오늘(KST) + 리드타임 |
 | `POST /api/purchase-orders/{id}/receipts` `{lines:[{lineId,qty}],memo}` | 전체 | Idempotency-Key 필수, 201. 줄마다 원장 RECEIPT(+) ref_type=RECEIPT. 남은 수량 초과 400 `RECEIPT_EXCEEDS_ORDER`, 비활성 품목도 허용 |
 | `POST /api/purchase-orders/{id}/returns` `{lineId,qty,memo}` (memo 필수) | 전체 | Idempotency-Key 필수, 201 `MovementResponse`. PARTIALLY_RECEIVED·RECEIVED·CLOSED만. 원장 RETURN_OUT(−) ref_type=PURCHASE_ORDER_LINE. 누적 반품 > 입고 400 `RETURN_EXCEEDS_RECEIVED`, 상태 불변 |
 | `POST /api/purchase-orders/auto-draft` | OWNER·MANAGER | 로그인 매장만 자동 발주 즉시 실행, `{purchaseOrderIds}` |
@@ -205,7 +209,9 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 파서 `ItemCsvParser`: 머리글 이름으로 열 찾기(SKU·이름/name·단위/unit 필수, 분류·바코드·초기재고 선택), UTF-8 엄격 → 실패 시 MS949, BOM 제거, RFC 4180, 빈 줄 건너뜀, 최대 1000줄. `BusinessException(code, message)`로 사유를 구체적으로 줄 수 있다.
 
-**권장 발주 수량** `GET /api/purchase-orders/suggestions?warehouseId=&supplierId=&itemIds=1,2` (OWNER·MANAGER, 제안만 — 자동 발주는 정책 reorder_qty 그대로): 하루 사용량 = 최근 28일 (ISSUE + DISPOSAL + TRANSFER_OUT) 순합계(정정 상계) ÷ 기간(첫 원장부터 오늘까지 일수를 7~28로 자름, KST). 권장 = 올림(하루 × (리드타임 + 7) + 안전재고 − (가용 + 이동중 + ORDERED·PARTIALLY_RECEIVED 남은 수량)), 0 미만 0, 사용 0이면 null("사용 기록 부족"). 리드타임은 supplierId → 정책 공급처 → 0. 응답은 요청 품목 순서, 근거 값 전부 포함. 테스트는 원장 시각을 못 바꾸므로 `now`를 미래로 넘겨 검증
+**묶음(B1)**: `item.pack_name·pack_size`(V10, 둘 다 있거나 둘 다 NULL)를 발주 줄 저장 때 `purchase_order_line`에 복사하고 확정 뒤에는 바꾸지 않는다. **수량은 DB·API 모두 낱개**, 묶음 줄의 `unitPrice`만 묶음 하나의 가격(낱개로 나누면 금액이 틀어져서). 권장·자동 발주는 `Pack.ceil`로 묶음 배수로 올림(정책 값은 그대로). 응답 `packName·packSize`: 품목·`StockRow`·실사 줄·권장은 품목의 현재 값, 발주 줄은 복사된 값. 출고·폐기·반품·이동·초기재고는 낱개만.
+
+**권장 발주 수량** `GET /api/purchase-orders/suggestions?warehouseId=&supplierId=&itemIds=1,2` (OWNER·MANAGER, 제안만 — 자동 발주는 정책 reorder_qty 사용): 하루 사용량 = 최근 28일 (ISSUE + DISPOSAL + TRANSFER_OUT) 순합계(정정 상계) ÷ 기간(첫 원장부터 오늘까지 일수를 7~28로 자름, KST). 권장 = 올림(하루 × (리드타임 + 7) + 안전재고 − (가용 + 이동중 + ORDERED·PARTIALLY_RECEIVED 남은 수량)), 0 미만 0, 사용 0이면 null("사용 기록 부족"). 리드타임은 supplierId → 정책 공급처 → 0. 응답은 요청 품목 순서, 근거 값 전부 포함. 테스트는 원장 시각을 못 바꾸므로 `now`를 미래로 넘겨 검증
 
 **API 요약 (8단계 로트·유통기한)** — 품목 `lotTracked`(생성·수정, 바꿀 때 그 품목 잔액 행이 모두 실재고·할당·이동중 0이어야, 아니면 409 `LOT_TRACKING_LOCKED`)
 | 경로·필드 | 규칙 |
@@ -237,7 +243,7 @@ backend/                  # Spring Boot 3.5.16, Java 21, Gradle(Groovy)
 
 **인증 (5단계에서 바꿈)**: `JwtAuthenticationFilter`가 토큰 검증 후 회원을 PK로 다시 읽는다. 비활성이면 401, 역할·매장은 DB 값 → 비활성화·강등이 다음 요청부터 적용. 토큰 수명 `P7D`.
 
-**화면 규칙**: 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 출고·폐기·반품은 담기 목록(`lib/cart.ts`) + 일괄 API만 쓴다(목록이 비었을 때만 검색이 펼쳐지고, 그 뒤엔 "+ 품목 더 담기" 시트). 앱 아이콘은 `node checks/make-icons.mjs`로 다시 만든다. `tsconfig`의 `allowImportingTsExtensions`는 `npm run check`(node)가 lib 파일끼리 `.ts` 확장자로 가져오게 하려는 것. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
+**화면 규칙**: 입고·실사 수량은 `PackQtyInput`(밖으로는 낱개 합계 글자, 두 칸을 모두 벗어나야 onBlur, 묶음 칸 Enter는 낱개 칸으로). 묶음 계산은 `format.ts`의 `splitPack`·`joinPack`·`packsFor`(1000배 정수)로만 하고 직접 나누지 않는다. 품목 검색칸은 `SearchBox`(Enter·스캔 결과가 정확히 1건이면 바로 고름). 재고를 바꾸는 POST는 `useKeyedPost`로만 보낸다(같은 내용 재시도 = 같은 Idempotency-Key, 성공하면 버림, 키는 `crypto.getRandomValues` — HTTP 주소에서 `randomUUID`가 없어서). 브라우저 `confirm` 대신 `ConfirmSheet`. 출고·폐기·반품은 담기 목록(`lib/cart.ts`) + 일괄 API만 쓴다(목록이 비었을 때만 검색이 펼쳐지고, 그 뒤엔 "+ 품목 더 담기" 시트). 앱 아이콘은 `node checks/make-icons.mjs`로 다시 만든다. `tsconfig`의 `allowImportingTsExtensions`는 `npm run check`(node)가 lib 파일끼리 `.ts` 확장자로 가져오게 하려는 것. 상태 색은 항상 글자와 함께(`Badge`). 역할별 화면은 `App.tsx`의 `Manager`·`Owner`로 감싼다.
 
 **알려진 한계 (1단계에서 받아들임)**
 - 비밀번호는 8~64자이면서 UTF-8 72바이트 이하(BCrypt 한계, 한글 24자).

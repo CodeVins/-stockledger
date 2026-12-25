@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, parseExtras, parseQty, poAmounts, readStockView, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, joinPack, packsFor, packText, packsToQty, parseExtras, parseQty, poAmounts, readStockView, splitPack, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -32,7 +32,7 @@ assert.equal(itemsLabel(['원두', '우유']), '원두, 우유')
 assert.equal(itemsLabel(['원두', '우유', '컵', '빨대']), '원두, 우유 외 2')
 
 // 권장 발주 수량 근거 문장
-const base = { itemId: 1, dailyUsage: 1.5, days: 14, leadTimeDays: 2, safetyStock: 5, available: 7, inTransit: 0, onOrder: 0, suggestedQty: 12 }
+const base = { itemId: 1, dailyUsage: 1.5, days: 14, leadTimeDays: 2, safetyStock: 5, available: 7, inTransit: 0, onOrder: 0, suggestedQty: 12, packName: null, packSize: null }
 assert.equal(suggestionText(base, 'kg'), '권장 12kg (하루 1.5 × 9일 + 안전 5 − 보유 7)')
 assert.equal(suggestionText({ ...base, onOrder: 4, suggestedQty: 8 }, 'kg'), '권장 8kg (하루 1.5 × 9일 + 안전 5 − 보유 7 − 주문 중 4)')
 assert.equal(suggestionText({ ...base, suggestedQty: null }, 'kg'), '사용 기록 부족 (최근 28일 출고 없음)')
@@ -124,5 +124,35 @@ assert.deepEqual(readStockView('{broken'), DEF)
 assert.deepEqual(readStockView('{"sort":"PRICE","below":true}'), { ...DEF, below: true })
 assert.deepEqual(readStockView('{"category":"원두","sort":"SHORTAGE"}'), { ...DEF, category: '원두', sort: 'SHORTAGE' })
 assert.equal(stockSortLabel.SHORTAGE, '부족한 순')
+
+
+// 묶음 나누기·합치기: 소수 묶음도 오차 없이
+assert.deepEqual(splitPack(77, 24), { packs: 3, rest: 5 })
+assert.deepEqual(splitPack(47.5, 15), { packs: 3, rest: 2.5 })
+assert.deepEqual(splitPack(0.3, 0.1), { packs: 3, rest: 0 })
+assert.equal(joinPack('3', '5', 24), '77')
+assert.equal(joinPack('3', '', 0.1), '0.3')
+assert.equal(joinPack('', '30', 24), '30')
+assert.equal(joinPack('', '', 24), '')
+assert.equal(joinPack('0', '0', 24), '0')
+assert.equal(parseQty(joinPack('1.5', '', 24), true), null)
+assert.equal(parseQty(joinPack('1', 'abc', 24), true), null)
+assert.equal(packsToQty('2', 12), 24)
+assert.equal(packsToQty('3', 0.1), 0.3)
+assert.equal(packsToQty('0', 12), null)
+assert.equal(packsToQty('1.5', 12), null)
+// 권장 채우기: 서버가 배수로 준 값에 한 묶음을 더하지 않는다(4.2 / 0.7 = 6.000000000000001)
+assert.equal(packsFor(4.2, 0.7), 6)
+assert.equal(packsFor(24, 12), 2)
+assert.equal(packsFor(17, 12), 2)
+const box = { packName: '박스', packSize: 12 }
+assert.equal(packText(24, '팩', box), '2박스 (24팩)')
+assert.equal(packText(23, '팩', box), '1박스 + 11팩 (23팩)')
+assert.equal(packText(5, '팩', box), '5팩')
+assert.equal(packText(1200, '개', { packName: null, packSize: null }), '1,200개')
+// 묶음 단가: 10,000원 × 2박스가 정확히 20,000원
+assert.equal(poAmounts([{ orderedQty: 48, unitPrice: 10000, packSize: 24 }]).total, 20000)
+assert.equal(poAmounts([{ orderedQty: 0.3, unitPrice: 333.33, packSize: 0.1 }]).total, 1000)
+assert.equal(suggestionText({ ...base, ...box, suggestedQty: 24 }, '팩'), '권장 2박스(24팩) (하루 1.5 × 9일 + 안전 5 − 보유 7)')
 
 console.log('lib checks ok')

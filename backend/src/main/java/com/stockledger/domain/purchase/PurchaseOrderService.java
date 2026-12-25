@@ -3,6 +3,7 @@ package com.stockledger.domain.purchase;
 import com.stockledger.domain.item.Item;
 import com.stockledger.domain.item.ItemRepository;
 import com.stockledger.domain.item.ItemService;
+import com.stockledger.domain.item.Pack;
 import com.stockledger.domain.member.Member;
 import com.stockledger.domain.member.MemberRepository;
 import com.stockledger.domain.purchase.dto.PurchaseOrderCreateRequest;
@@ -18,6 +19,7 @@ import com.stockledger.domain.warehouse.WarehouseService;
 import com.stockledger.global.common.PageResponse;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -55,7 +57,7 @@ public class PurchaseOrderService {
         List<PurchaseOrder.NewLine> lines = toActiveLines(storeId, req.lines());
         PurchaseOrder po = PurchaseOrder.draft(storeId, req.supplierId(), req.warehouseId(), false, memberId,
                 trimToNull(req.memo()));
-        lines.forEach(l -> po.addLine(l.itemId(), l.qty(), l.unitPrice()));
+        lines.forEach(l -> po.addLine(l.itemId(), l.qty(), l.unitPrice(), l.pack()));
         purchaseOrderRepository.save(po);
         return flushedDetail(po);
     }
@@ -70,15 +72,18 @@ public class PurchaseOrderService {
         return flushedDetail(po);
     }
 
-    /** 확정: 공급처·창고·품목이 여전히 활성인지 다시 확인하고, 예상 입고일 = 오늘(KST) + 리드타임. */
+    /** 확정: 공급처·창고·품목이 여전히 활성이고 줄의 묶음 크기가 품목과 같은지 다시 확인하고, 예상 입고일 = 오늘(KST) + 리드타임. */
     @Transactional
     public PurchaseOrderDetail confirm(Long storeId, Long id) {
         PurchaseOrder po = get(storeId, id);
         Supplier supplier = supplierService.get(storeId, po.getSupplierId());
         assertActive(supplier, warehouseService.get(storeId, po.getWarehouseId()));
-        if (itemRepository.findAllById(itemIds(po)).stream().anyMatch(i -> !i.isActive())) {
+        Map<Long, Item> items = itemRepository.findAllById(itemIds(po)).stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        if (items.values().stream().anyMatch(i -> !i.isActive())) {
             throw new BusinessException(ErrorCode.INACTIVE_TARGET);
         }
+        po.getLines().forEach(l -> currentPack(items.get(l.getItemId()), l.getPackSize()));
         po.confirm(Instant.now(), LocalDate.now(KST).plusDays(supplier.getLeadTimeDays()));
         return flushedDetail(po);
     }
@@ -133,7 +138,7 @@ public class PurchaseOrderService {
             Item item = items.get(l.getItemId());
             return new PurchaseOrderDetail.Line(l.getId(), l.getItemId(), item.getSku(), item.getName(),
                     item.getUnit(), l.getOrderedQty(), l.getReceivedQty(), l.getReturnedQty(), l.remaining(), l.getUnitPrice(),
-                    item.isLotTracked());
+                    item.isLotTracked(), l.getPackName(), l.getPackSize());
         }).toList();
 
         List<Receipt> receipts = po.getId() == null ? List.of() : receiptRepository.findByPoIdOrderByIdAsc(po.getId());
@@ -154,7 +159,7 @@ public class PurchaseOrderService {
                 po.getExpectedAt(), po.getClosedAt(), po.getVersion(), lines, receiptViews);
     }
 
-    /** 같은 품목 중복은 400, 다른 매장 품목은 404, 비활성 품목은 409. */
+    /** 같은 품목 중복은 400, 다른 매장 품목은 404, 비활성 품목은 409. 묶음 줄은 크기가 현재와 같고(409) 배수여야(400) 한다. */
     private List<PurchaseOrder.NewLine> toActiveLines(Long storeId, List<PurchaseOrderLineRequest> reqs) {
         Set<Long> seen = new HashSet<>();
         for (PurchaseOrderLineRequest r : reqs) {
@@ -163,11 +168,28 @@ public class PurchaseOrderService {
             }
         }
         return reqs.stream().map(r -> {
-            if (!itemService.get(storeId, r.itemId()).isActive()) {
+            Item item = itemService.get(storeId, r.itemId());
+            if (!item.isActive()) {
                 throw new BusinessException(ErrorCode.INACTIVE_TARGET);
             }
-            return new PurchaseOrder.NewLine(r.itemId(), r.qty(), r.unitPrice());
+            Pack pack = currentPack(item, r.packSize());
+            if (pack != null && !pack.fits(r.qty())) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "묶음 주문 수량은 묶음 크기의 배수여야 합니다.");
+            }
+            return new PurchaseOrder.NewLine(r.itemId(), r.qty(), r.unitPrice(), pack);
         }).toList();
+    }
+
+    /** 줄의 묶음 크기가 품목의 현재 묶음과 같으면 그 묶음, 낱개 줄(null)이면 null, 다르면 409. 옛 크기로 주문이 나가지 않게. */
+    private static Pack currentPack(Item item, BigDecimal packSize) {
+        if (packSize == null) {
+            return null;
+        }
+        Pack pack = item.getPack();
+        if (pack == null || !pack.sameSize(packSize)) {
+            throw new BusinessException(ErrorCode.PACK_CHANGED);
+        }
+        return pack;
     }
 
     private static void assertActive(Supplier supplier, Warehouse warehouse) {

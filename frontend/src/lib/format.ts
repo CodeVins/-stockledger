@@ -1,4 +1,4 @@
-import type { LedgerReason, LedgerType, CountStatus, PoStatus, ReorderSuggestion, StockSort, Role, TransferStatus } from './types'
+import type { LedgerReason, LedgerType, CountStatus, Pack, PoStatus, ReorderSuggestion, StockSort, Role, TransferStatus } from './types'
 
 export type Tone = 'danger' | 'warn' | 'info' | 'ok' | 'muted'
 
@@ -86,6 +86,45 @@ export function firstDefault(remaining: number, extras: number[]): number {
   return Math.max(0, Math.round((remaining - extras.reduce((s, n) => s + n, 0)) * 1000) / 1000)
 }
 
+const milli = (n: number) => Math.round(n * 1000)
+
+/** 낱개 수량 → 묶음 수 + 남는 낱개. 소수 3자리까지 정수로 계산해 부동소수 오차를 피한다. */
+export function splitPack(total: number, size: number): { packs: number; rest: number } {
+  const t = milli(total)
+  const s = milli(size)
+  return { packs: Math.floor(t / s), rest: (t % s) / 1000 }
+}
+
+/** 낱개 수량을 담는 데 필요한 묶음 수(올림). */
+export function packsFor(qty: number, size: number): number {
+  const { packs, rest } = splitPack(qty, size)
+  return rest > 0 ? packs + 1 : packs
+}
+
+/** 두 칸(묶음·낱개) 글자 → 낱개 합계 글자. 둘 다 빈칸이면 '', 한 칸만 비면 0, 형식 오류는 'NaN'(parseQty가 거부). */
+export function joinPack(packs: string, rest: string, size: number): string {
+  if (packs.trim() === '' && rest.trim() === '') return ''
+  const p = packs.trim() === '' ? 0 : parseQty(packs, true)
+  const r = rest.trim() === '' ? 0 : parseQty(rest, true)
+  if (p == null || r == null || !Number.isInteger(p)) return 'NaN'
+  return String((p * milli(size) + milli(r)) / 1000)
+}
+
+/** 발주용 묶음 수(1 이상 정수) → 낱개 수량. */
+export function packsToQty(packs: string, size: number): number | null {
+  const p = parseQty(packs)
+  return p == null || !Number.isInteger(p) ? null : (p * milli(size)) / 1000
+}
+
+/** "2박스 (24팩)", "1박스 + 11팩 (23팩)", 한 묶음이 안 되거나 묶음이 없으면 "5팩". */
+export function packText(total: number, unit: string, p: Pack): string {
+  const plain = `${fmtQty(total)}${unit}`
+  if (p.packSize == null) return plain
+  const { packs, rest } = splitPack(total, p.packSize)
+  if (packs < 1) return plain
+  return `${fmtQty(packs)}${p.packName}${rest > 0 ? ` + ${fmtQty(rest)}${unit}` : ''} (${plain})`
+}
+
 export const stockSortLabel: Record<StockSort, string> = {
   NAME: '이름순', SHORTAGE: '부족한 순', AVAILABLE: '가용 적은 순', EXPIRY: '유통기한 빠른 순', SKU: 'SKU순',
 }
@@ -120,12 +159,13 @@ export const fmtWon = (n: number) => wonFmt.format(n)
 
 /**
  * 발주서 금액. 단가 있는 줄만 금액(원 단위 반올림), 합계는 모든 줄에 단가가 있을 때만(아니면 null).
- * 수량 소수 3자리 × 단가 소수 2자리를 정수로 곱해 부동소수 오차를 피한다.
+ * 수량 소수 3자리 × 단가 소수 2자리를 정수로 곱해 부동소수 오차를 피한다. 묶음 줄은 묶음 수 × 묶음 단가.
  */
-export function poAmounts(lines: { orderedQty: number; unitPrice: number | null }[]): { amounts: (number | null)[]; total: number | null } {
+export function poAmounts(lines: { orderedQty: number; unitPrice: number | null; packSize?: number | null }[]): { amounts: (number | null)[]; total: number | null } {
   const amounts = lines.map((l) => {
     if (l.unitPrice == null) return null
-    const n = Math.round(l.orderedQty * 1000) * Math.round(l.unitPrice * 100) // 1/100000원
+    const qty = l.packSize == null ? l.orderedQty : splitPack(l.orderedQty, l.packSize).packs
+    const n = milli(qty) * Math.round(l.unitPrice * 100) // 1/100000원
     return Math.floor((n + 50000) / 100000)
   })
   const total = amounts.some((a) => a == null) ? null : amounts.reduce<number>((s, a) => s + (a as number), 0)
@@ -150,7 +190,10 @@ export function suggestionText(s: ReorderSuggestion, unit: string): string {
   if (s.suggestedQty == null) return '사용 기록 부족 (최근 28일 출고 없음)'
   const have = s.available + s.inTransit
   const onOrder = s.onOrder > 0 ? ` − 주문 중 ${fmtQty(s.onOrder)}` : ''
-  const head = s.suggestedQty === 0 ? '주문 안 해도 됨' : `권장 ${fmtQty(s.suggestedQty)}${unit}`
+  // 서버가 묶음 배수로 올려 준다
+  const qty = `${fmtQty(s.suggestedQty)}${unit}`
+  const amount = s.packSize == null ? qty : `${fmtQty(splitPack(s.suggestedQty, s.packSize).packs)}${s.packName}(${qty})`
+  const head = s.suggestedQty === 0 ? '주문 안 해도 됨' : `권장 ${amount}`
   return `${head} (하루 ${fmtQty(s.dailyUsage)} × ${s.leadTimeDays + 7}일 + 안전 ${fmtQty(s.safetyStock)} − 보유 ${fmtQty(have)}${onOrder})`
 }
 

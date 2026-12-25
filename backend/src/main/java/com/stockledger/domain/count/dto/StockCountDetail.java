@@ -10,6 +10,7 @@ public record StockCountDetail(Long id, StockCountStatus status, Long warehouseI
                                long version, List<Line> lines) {
 
     public record Line(Long itemId, String sku, String itemName, String unit, BigDecimal countedQty,
-                       BigDecimal bookQty, BigDecimal diff, String countedByName, Instant countedAt) {
+                       BigDecimal bookQty, BigDecimal diff, String countedByName, Instant countedAt,
+                       String packName, BigDecimal packSize) {
     }
 }

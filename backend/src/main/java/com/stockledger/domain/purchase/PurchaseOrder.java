@@ -1,5 +1,6 @@
 package com.stockledger.domain.purchase;
 
+import com.stockledger.domain.item.Pack;
 import com.stockledger.global.common.BaseTimeEntity;
 import com.stockledger.global.exception.BusinessException;
 import com.stockledger.global.exception.ErrorCode;
@@ -37,8 +38,12 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PurchaseOrder extends BaseTimeEntity {
 
-    /** 줄 교체 요청 한 건. */
-    public record NewLine(Long itemId, BigDecimal qty, BigDecimal unitPrice) {
+    /** 줄 교체 요청 한 건. qty는 낱개, pack이 null이면 낱개 주문. */
+    public record NewLine(Long itemId, BigDecimal qty, BigDecimal unitPrice, Pack pack) {
+
+        public NewLine(Long itemId, BigDecimal qty, BigDecimal unitPrice) {
+            this(itemId, qty, unitPrice, null);
+        }
     }
 
     @Id
@@ -98,8 +103,12 @@ public class PurchaseOrder extends BaseTimeEntity {
     }
 
     public PurchaseOrderLine addLine(Long itemId, BigDecimal qty, BigDecimal unitPrice) {
+        return addLine(itemId, qty, unitPrice, null);
+    }
+
+    public PurchaseOrderLine addLine(Long itemId, BigDecimal qty, BigDecimal unitPrice, Pack pack) {
         requireStatus(PurchaseOrderStatus.DRAFT);
-        PurchaseOrderLine line = new PurchaseOrderLine(this, itemId, qty, unitPrice);
+        PurchaseOrderLine line = new PurchaseOrderLine(this, itemId, qty, unitPrice, pack);
         lines.add(line);
         return line;
     }
@@ -116,11 +125,11 @@ public class PurchaseOrder extends BaseTimeEntity {
         Set<Long> kept = lines.stream().map(PurchaseOrderLine::getItemId).collect(Collectors.toSet());
         for (PurchaseOrderLine line : lines) {
             NewLine n = byItem.get(line.getItemId());
-            line.change(n.qty(), n.unitPrice());
+            line.change(n.qty(), n.unitPrice(), n.pack());
         }
         for (NewLine n : newLines) {
             if (!kept.contains(n.itemId())) {
-                lines.add(new PurchaseOrderLine(this, n.itemId(), n.qty(), n.unitPrice()));
+                lines.add(new PurchaseOrderLine(this, n.itemId(), n.qty(), n.unitPrice(), n.pack()));
             }
         }
     }

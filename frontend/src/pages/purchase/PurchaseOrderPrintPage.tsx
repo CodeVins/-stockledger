@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { Button, Loading, Notice } from '../../components/ui'
 import { useApi } from '../../lib/api'
-import { canPrintPo, fmtQty, fmtWon, poAmounts } from '../../lib/format'
+import { canPrintPo, fmtQty, fmtWon, poAmounts, splitPack } from '../../lib/format'
 import type { PoDetail, StoreInfo } from '../../lib/types'
 
 /** KST yyyy-MM-dd */
@@ -9,7 +9,7 @@ const kstDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(
 
 /**
  * 공급처에 보내는 A4 발주서. 메뉴 없이 종이 모양만 그리고, 위쪽 막대(인쇄 때 숨김)에서 인쇄한다.
- * 금액: 단가 있는 줄만, 합계는 모든 줄에 단가가 있을 때만.
+ * 금액: 단가 있는 줄만, 합계는 모든 줄에 단가가 있을 때만. 묶음 줄은 묶음 수·묶음 단가로 찍고 낱개 합계를 덧붙인다.
  */
 export default function PurchaseOrderPrintPage() {
   const id = Number(useParams().id)
@@ -89,10 +89,13 @@ export default function PurchaseOrderPrintPage() {
             {p.lines.map((l, i) => (
               <tr key={l.lineId}>
                 <td className="border border-black px-2 py-1 text-center">{i + 1}</td>
-                <td className="border border-black px-2 py-1">{l.itemName}</td>
+                <td className="border border-black px-2 py-1">
+                  {l.itemName}
+                  {l.packSize != null && <div className="text-[9pt]">1{l.packName} = {fmtQty(l.packSize)}{l.unit} · 총 {fmtQty(l.orderedQty)}{l.unit}</div>}
+                </td>
                 <td className="border border-black px-2 py-1">{l.sku}</td>
-                <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtQty(l.orderedQty)}</td>
-                <td className="border border-black px-2 py-1 text-center">{l.unit}</td>
+                <td className="border border-black px-2 py-1 text-right tabular-nums">{fmtQty(l.packSize == null ? l.orderedQty : splitPack(l.orderedQty, l.packSize).packs)}</td>
+                <td className="border border-black px-2 py-1 text-center">{l.packName ?? l.unit}</td>
                 <td className="border border-black px-2 py-1 text-right tabular-nums">{l.unitPrice == null ? '' : fmtQty(l.unitPrice)}</td>
                 <td className="border border-black px-2 py-1 text-right tabular-nums">{amounts[i] == null ? '' : fmtWon(amounts[i] as number)}</td>
               </tr>

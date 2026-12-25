@@ -69,7 +69,7 @@ public class StockQueryService {
         warehouseService.get(storeId, warehouseId);
         return jdbc.query("""
                 SELECT i.id, i.sku, i.name, i.unit, w.id AS wid, w.name AS wname, b.on_hand, b.allocated,
-                       b.in_transit, p.safety_stock, i.lot_tracked,
+                       b.in_transit, p.safety_stock, i.lot_tracked, i.pack_name, i.pack_size,
                        (SELECT min(t.expires_on) FROM stock_lot t WHERE t.item_id = i.id AND t.warehouse_id = w.id AND t.on_hand > 0) AS next_exp,
                        (SELECT COALESCE(sum(t.on_hand), 0) FROM stock_lot t WHERE t.item_id = i.id AND t.warehouse_id = w.id AND t.expires_on < ?) AS expired_qty
                 FROM (SELECT item_id, max(occurred_at) AS last_at
@@ -86,7 +86,8 @@ public class StockQueryService {
                         rs.getString("unit"), rs.getLong("wid"), rs.getString("wname"), rs.getBigDecimal("on_hand"),
                         rs.getBigDecimal("allocated"), rs.getBigDecimal("on_hand").subtract(rs.getBigDecimal("allocated")),
                         rs.getBigDecimal("in_transit"), rs.getBigDecimal("safety_stock"), rs.getBoolean("lot_tracked"),
-                        rs.getObject("next_exp", LocalDate.class), rs.getBigDecimal("expired_qty")),
+                        rs.getObject("next_exp", LocalDate.class), rs.getBigDecimal("expired_qty"),
+                        rs.getString("pack_name"), rs.getBigDecimal("pack_size")),
                 Date.valueOf(LocalDate.ofInstant(now, KST)), storeId, memberId, warehouseId,
                 Timestamp.from(now.minus(RECENT_DAYS)), warehouseId, RECENT_LIMIT);
     }

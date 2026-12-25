@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
-import { Button, Card, Empty, Field, Input, Loading, Notice, PageTitle, Qty, QtyInput } from '../../components/ui'
+import { PackQtyInput } from '../../components/PackQtyInput'
+import { Button, Card, Empty, Field, Input, Loading, Notice, PageTitle } from '../../components/ui'
 import { errorMessage, useApi, useKeyedPost } from '../../lib/api'
-import { firstDefault, fmtDate, fmtQty, itemsLabel, parseExtras, parseQty } from '../../lib/format'
-import type { Page, PoDetail, PoSummary } from '../../lib/types'
+import { firstDefault, fmtDate, fmtQty, itemsLabel, packText, parseExtras, parseQty } from '../../lib/format'
+import type { Page, PoDetail, PoLine, PoSummary } from '../../lib/types'
 import { PoBadges } from './PurchaseOrdersPage'
 
 /** 입고 받기: 작업 창고로 오는 주문(주문함·일부 입고). 공급처·품목 이름·도착 예정일로 구분한다. */
@@ -42,6 +43,9 @@ export function ReceivingListPage() {
     </div>
   )
 }
+
+/** 묶음 줄은 수량이 두 칸이라 좁은 화면에서 날짜 칸을 다음 줄로 내린다. */
+const rowCls = (l: PoLine) => (l.packSize == null ? 'flex gap-2' : 'flex flex-col gap-2 sm:flex-row sm:items-start')
 
 /** 발주서 하나 입고. 줄마다 남은 수량이 기본값, 고쳐서 확정. 0이면 그 줄은 보내지 않는다. */
 export function ReceiptPage() {
@@ -137,19 +141,19 @@ export function ReceiptPage() {
             <Card className="p-3">
               <div className="mb-2 flex items-start justify-between gap-2">
                 <div><div className="text-lg font-extrabold">{l.itemName}</div><div className="text-sm text-slate-700">{l.sku}</div></div>
-                <div className="text-right">남은 주문<br /><Qty value={l.remaining} className="text-xl" /></div>
+                <div className="text-right">남은 주문<br /><b className="text-xl tabular-nums">{packText(l.remaining, l.unit, l)}</b></div>
               </div>
-              <div className="flex gap-2">
-                <QtyInput value={v} aria-label={`${l.itemName} 받은 수량`} onChange={(e) => setQty({ ...qty, [l.lineId]: e.target.value })} />
+              <div className={rowCls(l)}>
+                <PackQtyInput value={v} unit={l.unit} pack={l} label={`${l.itemName} 받은 수량`} onChange={(q) => setQty({ ...qty, [l.lineId]: q })} />
                 {l.lotTracked && (
                   <Input type="date" value={datesOf(l.lineId)[0]} aria-label={`${l.itemName} 유통기한`}
                     onChange={(e) => setDate(l.lineId, 0, e.target.value)} />
                 )}
               </div>
               {l.lotTracked && extraOf(l.lineId).map((q, i) => (
-                <div key={i} className="mt-2 flex gap-2">
-                  <QtyInput value={q} placeholder="0" aria-label={`${l.itemName} 받은 수량 ${i + 2}`}
-                    onChange={(e) => setExtra(l.lineId, i, e.target.value)} />
+                <div key={i} className={'mt-2 ' + rowCls(l)}>
+                  <PackQtyInput value={q} placeholder="0" unit={l.unit} pack={l} label={`${l.itemName} 받은 수량 ${i + 2}`}
+                    onChange={(v) => setExtra(l.lineId, i, v)} />
                   <Input type="date" value={datesOf(l.lineId)[i + 1] ?? ''} aria-label={`${l.itemName} 유통기한 ${i + 2}`}
                     onChange={(e) => setDate(l.lineId, i + 1, e.target.value)} />
                   <Button variant="neutral" aria-label={`${l.itemName} 날짜 ${i + 2} 지우기`} onClick={() => removeExtra(l.lineId, i)}>✕</Button>

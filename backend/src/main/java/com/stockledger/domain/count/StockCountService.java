@@ -169,7 +169,8 @@ public class StockCountService {
         List<StockCountDetail.Line> lines = c.getLines().stream().map(l -> {
             Item item = items.get(l.getItemId());
             return new StockCountDetail.Line(l.getItemId(), item.getSku(), item.getName(), item.getUnit(),
-                    l.getCountedQty(), l.getBookQty(), l.getDiff(), names.get(l.getCountedBy()), l.getCountedAt());
+                    l.getCountedQty(), l.getBookQty(), l.getDiff(), names.get(l.getCountedBy()), l.getCountedAt(),
+                    item.getPackName(), item.getPackSize());
         }).toList();
         return new StockCountDetail(c.getId(), c.getStatus(), w.getId(), w.getName(), c.getMemo(), c.getCreatedAt(),
                 names.get(c.getCreatedBy()), c.getCompletedAt(), names.get(c.getCompletedBy()), c.getVersion(), lines);

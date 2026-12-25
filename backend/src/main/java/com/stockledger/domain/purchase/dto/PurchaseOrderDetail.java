@@ -16,7 +16,9 @@ public record PurchaseOrderDetail(Long id, PurchaseOrderStatus status, boolean a
     public record Line(Long lineId, Long itemId, String sku, String itemName, String unit, BigDecimal orderedQty,
                        BigDecimal receivedQty, BigDecimal returnedQty, BigDecimal remaining, BigDecimal unitPrice,
                        /** 유통기한 관리 품목이면 입고 때 날짜 필수. */
-                       boolean lotTracked) {
+                       boolean lotTracked,
+                       /** 줄에 복사된 묶음(낱개 주문이면 null). 있으면 unitPrice는 묶음 하나의 가격. */
+                       String packName, BigDecimal packSize) {
     }
 
     public record ReceiptView(Long receiptId, Instant receivedAt, String createdByName, String memo,
