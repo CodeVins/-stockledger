@@ -1,12 +1,15 @@
 package com.stockledger.domain.purchase.suggest;
 
+import static com.stockledger.support.TestFixtures.JSON;
 import static com.stockledger.support.TestFixtures.createItem;
 import static com.stockledger.support.TestFixtures.createMember;
+import static com.stockledger.support.TestFixtures.createPackItem;
 import static com.stockledger.support.TestFixtures.createSupplier;
 import static com.stockledger.support.TestFixtures.createWarehouse;
 import static com.stockledger.support.TestFixtures.getJson;
 import static com.stockledger.support.TestFixtures.newKey;
 import static com.stockledger.support.TestFixtures.openStock;
+import static com.stockledger.support.TestFixtures.patchJson;
 import static com.stockledger.support.TestFixtures.postJson;
 import static com.stockledger.support.TestFixtures.postWithKey;
 import static com.stockledger.support.TestFixtures.putJson;
@@ -117,6 +120,30 @@ class ReorderSuggestionIntegrationTest {
     }
 
     @Test
+    void 묶음이_있으면_묶음_배수로_올린다() throws Exception {
+        patchJson(mvc, owner.token(), "/api/items/" + bean, Map.of("packName", "봉", "packSize", 10), 200);
+        JsonNode s = json(suggest(supplier, 14));
+        assertThat(s.get("suggestedQty").decimalValue()).isEqualByComparingTo("20"); // 부족 11.5 → 10의 배수
+        assertThat(s.path("packName").asText()).isEqualTo("봉");
+        assertThat(s.path("packSize").decimalValue()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void 소수_묶음은_낱개_올림을_거치지_않는다() throws Exception {
+        patchJson(mvc, owner.token(), "/api/items/" + bean, Map.of("packName", "봉", "packSize", "0.5"), 200);
+        assertThat(suggest(supplier, 14).suggestedQty()).isEqualByComparingTo("11.5");
+    }
+
+    @Test
+    void 부족이_없으면_묶음이_있어도_0() throws Exception {
+        long cola = createPackItem(mvc, owner.token(), "COLA", "콜라", "박스", "24");
+        openStock(mvc, owner.token(), cola, wh, "100");
+        issue(cola, "1");
+        assertThat(suggestionService.suggest(owner.storeId(), wh, supplier, List.of(cola),
+                Instant.now().plus(Duration.ofDays(14))).get(0).suggestedQty()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void API는_요청한_품목_순서로_돌려주고_직원은_403_다른_매장_품목은_404() throws Exception {
         long milk = createItem(mvc, owner.token(), "MILK", "우유");
         JsonNode res = getJson(mvc, owner.token(), "/api/purchase-orders/suggestions?warehouseId=" + wh
@@ -135,6 +162,10 @@ class ReorderSuggestionIntegrationTest {
     private ReorderSuggestion suggest(Long supplierId, int daysLater) {
         return suggestionService.suggest(owner.storeId(), wh, supplierId, List.of(bean),
                 Instant.now().plus(Duration.ofDays(daysLater))).get(0);
+    }
+
+    private static JsonNode json(ReorderSuggestion s) {
+        return JSON.valueToTree(s);
     }
 
     private JsonNode issue(long itemId, String qty) throws Exception {

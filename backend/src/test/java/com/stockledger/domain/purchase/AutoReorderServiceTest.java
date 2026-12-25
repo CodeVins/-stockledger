@@ -267,6 +267,26 @@ class AutoReorderServiceTest {
     }
 
     @Test
+    void 자동_발주는_묶음_배수로_올리고_묶음을_복사한다() throws Exception {
+        patchJson(mvc, owner.token(), "/api/items/" + bean, Map.of("packName", "박스", "packSize", 24), 200);
+        List<Long> ids = autoReorderService.draftFor(owner.storeId());
+
+        Map<String, Object> l = jdbc.queryForMap("""
+                select po_id, ordered_qty, pack_name, pack_size, unit_price from purchase_order_line
+                where item_id = ? and warehouse_id = ?
+                """, bean, main);
+        assertThat((BigDecimal) l.get("ordered_qty")).isEqualByComparingTo("24"); // 정책 20 → 24
+        assertThat(l.get("pack_name")).isEqualTo("박스");
+        assertThat((BigDecimal) l.get("pack_size")).isEqualByComparingTo("24");
+        assertThat(l.get("unit_price")).isNull();
+        assertThat(autoLines()).anyMatch(x -> x.itemId() == syrup && x.qty().compareTo(new BigDecimal("3.5")) == 0);
+        assertThat(jdbc.queryForObject("select reorder_qty from stock_policy where item_id = ? and warehouse_id = ?",
+                BigDecimal.class, bean, main)).isEqualByComparingTo("20");
+        assertThat(ids).contains((Long) l.get("po_id"));
+        postJson(mvc, owner.token(), "/api/purchase-orders/" + l.get("po_id") + "/confirm", Map.of(), 200);
+    }
+
+    @Test
     void 이동중_수량이_있으면_미달로_보지_않음() throws Exception {
         // 2호점 원두: 안전 4, 현재 1 → 본점에서 5를 보내 오는 중이면(1 + 5 ≥ 4) 발주하지 않는다
         postWithKey(mvc, owner.token(), "/api/returns",
