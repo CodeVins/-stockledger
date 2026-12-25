@@ -27,8 +27,8 @@ public interface StockCountRepository extends JpaRepository<StockCount, Long> {
     @Query(value = """
             select new com.stockledger.domain.count.dto.StockCountSummary(c.id, c.status, c.warehouseId, w.name,
                 c.createdAt,
-                (select count(l) from StockCountLine l where l.count = c),
-                (select count(l) from StockCountLine l where l.count = c and l.countedQty <> l.bookQty))
+                (select count(distinct l.itemId) from StockCountLine l where l.count = c),
+                (select count(distinct l.itemId) from StockCountLine l where l.count = c and l.countedQty <> l.bookQty))
             from StockCount c join Warehouse w on w.id = c.warehouseId
             where c.storeId = :storeId
               and (:warehouseId is null or c.warehouseId = :warehouseId)

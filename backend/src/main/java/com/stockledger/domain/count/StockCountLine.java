@@ -10,6 +10,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,6 +33,9 @@ public class StockCountLine {
     @Column(nullable = false)
     private Long itemId;
 
+    /** 유통기한 관리 품목이면 센 로트의 날짜(book도 그 로트의 수량), 아니면 null. */
+    private LocalDate expiresOn;
+
     @Column(nullable = false)
     private BigDecimal countedQty;
 
@@ -43,9 +48,14 @@ public class StockCountLine {
     @Column(nullable = false)
     private Instant countedAt;
 
-    StockCountLine(StockCount count, Long itemId) {
+    StockCountLine(StockCount count, Long itemId, LocalDate expiresOn) {
         this.count = count;
         this.itemId = itemId;
+        this.expiresOn = expiresOn;
+    }
+
+    boolean isFor(Long itemId, LocalDate expiresOn) {
+        return this.itemId.equals(itemId) && Objects.equals(this.expiresOn, expiresOn);
     }
 
     void record(BigDecimal countedQty, BigDecimal bookQty, Long memberId, Instant now) {

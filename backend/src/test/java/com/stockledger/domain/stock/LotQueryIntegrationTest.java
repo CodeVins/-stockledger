@@ -96,6 +96,32 @@ class LotQueryIntegrationTest {
     }
 
     @Test
+    void 여러_품목_로트() throws Exception {
+        long y = createLotItem(mvc, owner.token(), "YOG", "요거트");
+        returnIn(mvc, owner.token(), x, wh, 2, TODAY.plusDays(9));
+        returnIn(mvc, owner.token(), x, wh, 3, TODAY.minusDays(1));
+        returnIn(mvc, owner.token(), y, wh, 1, TODAY.plusDays(4));
+        Owner other = signup(mvc);
+        long otherItem = createLotItem(mvc, other.token(), "MILK", "남의 우유");
+        long otherWh = createWarehouse(mvc, other.token(), "남의 창고");
+        returnIn(mvc, other.token(), otherItem, otherWh, 1, TODAY.plusDays(4));
+
+        String url = "/api/lots?warehouseId=" + wh + "&itemIds=";
+        JsonNode rows = getJson(mvc, owner.token(), url + x + "," + otherItem, 200);
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).get("itemId").asLong()).isEqualTo(x);
+        assertThat(rows.get(0).get("expiresOn").asText()).isEqualTo(TODAY.minusDays(1).toString());
+        assertThat(rows.get(0).get("status").asText()).isEqualTo("EXPIRED");
+        assertThat(rows.get(1).get("onHand").decimalValue()).isEqualByComparingTo("2");
+        assertThat(getJson(mvc, owner.token(), url + x + "," + y, 200)).hasSize(3);
+        getJson(mvc, owner.token(), "/api/lots?warehouseId=" + otherWh + "&itemIds=" + x, 404);
+        String many = java.util.stream.IntStream.rangeClosed(1, 101).mapToObj(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(","));
+        getJson(mvc, owner.token(), url + many, 400);
+    }
+
+    @Test
     void 다른_매장_창고_404() throws Exception {
         Owner other = signup(mvc);
         long foreign = createWarehouse(mvc, other.token(), "남의 창고");
