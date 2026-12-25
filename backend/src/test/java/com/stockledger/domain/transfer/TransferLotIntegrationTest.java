@@ -277,26 +277,27 @@ class TransferLotIntegrationTest {
     }
 
     @Test
-    void 도착_줄은_100개를_넘어도_된다() throws Exception {
+    void 날짜로_나뉘어_도착_줄이_500개를_넘어도_된다() throws Exception {
         List<Object> itemAndQty = new ArrayList<>();
-        List<Map<String, Object>> d2 = new ArrayList<>();
-        List<Map<String, Object>> d9 = new ArrayList<>();
-        for (int i = 0; i < 51; i++) {
-            long item = createLotItem(mvc, owner.token(), "L" + i, "품목" + i);
-            d2.add(Map.of("itemId", item, "qty", 1, "expiresOn", D2.toString()));
-            d9.add(Map.of("itemId", item, "qty", 1, "expiresOn", D9.toString()));
-            itemAndQty.addAll(List.of(item, 2));
+        List<Long> items = new ArrayList<>();
+        for (int i = 0; i < 84; i++) {
+            items.add(createLotItem(mvc, owner.token(), "L" + i, "품목" + i));
+            itemAndQty.addAll(List.of(items.get(i), 6));
         }
-        for (List<Map<String, Object>> lines : List.of(d2, d9)) {
+        for (int d = 1; d <= 6; d++) {
+            String expiresOn = TODAY.plusDays(d).toString();
+            List<Map<String, Object>> lines = items.stream()
+                    .map(item -> Map.<String, Object>of("itemId", item, "qty", 1, "expiresOn", expiresOn)).toList();
             postWithKey(mvc, owner.token(), "/api/returns/batch",
                     Map.of("warehouseId", main, "memo", "준비", "lines", lines), newKey(), 201);
         }
         long id = request(mvc, owner.token(), 201, main, branch, itemAndQty.toArray()).get("id").asLong();
         JsonNode shipped = ship(id, 200);
         List<Map<String, Object>> lines = new ArrayList<>();
-        for (int i = 0; i < 51; i++) {
-            lines.add(line(shipped, i, 1, D2));
-            lines.add(line(shipped, i, 1, D9));
+        for (int i = 0; i < 84; i++) {
+            for (int d = 1; d <= 6; d++) {
+                lines.add(line(shipped, i, 1, TODAY.plusDays(d)));
+            }
         }
         assertThat(receive(id, 200, lines).get("status").asText()).isEqualTo("RECEIVED");
     }

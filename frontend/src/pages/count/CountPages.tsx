@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { useDebounced, ConfirmSheet, ItemPicker, SearchBox, Sheet } from '../../components/Pickers'
@@ -110,6 +110,25 @@ function inOrder<T>(send: () => Promise<T>): Promise<T> {
   return p
 }
 
+/** 칸이 부모에게 알리는 것. key는 "품목id|날짜". */
+interface Track {
+  /** 저장하지 못한 칸(이름). 남아 있으면 확정을 막는다 — 확정은 되돌릴 수 없어서 */
+  failed: Map<string, string>
+  /** 입력 중이거나 날짜를 추가하는 중인 칸. "안 센 품목만"에서도 그 품목을 남긴다 */
+  hold: (key: string, on: boolean) => void
+}
+/** 서버 오류가 아니라 화면이 확정을 막은 경우: 문구를 그대로 보여 준다. */
+class UnsavedError extends Error {}
+const itemKey = (itemId: number, rest?: string) => `${itemId}|${rest ?? ''}`
+
+function useHold(track: Track, key: string, on: boolean) {
+  const { hold } = track
+  useEffect(() => {
+    hold(key, on)
+    return () => hold(key, false)
+  }, [hold, key, on])
+}
+
 /** 센 줄을 품목별로 묶는다(유통기한 관리 품목은 날짜마다 한 줄). */
 function groupLines(lines: StockCountLine[]) {
   const m = new Map<number, StockCountLine[]>()
@@ -167,7 +186,19 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
     ...picked.filter((it) => it.lotTracked).map((it) => it.id),
   ])
   // 유통기한 관리 품목은 장부의 모든 날짜를 세야 "센 품목"
-  const left = (r: StockRow) => (r.lotTracked ? uncounted(lots[r.itemId], linesOf.get(r.itemId)) !== 0 : !linesOf.has(r.itemId))
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set())
+  const failed = useRef(new Map<string, string>()).current
+  const hold = useCallback((key: string, on: boolean) => setHeld((prev) => {
+    if (prev.has(key) === on) return prev
+    const next = new Set(prev)
+    if (on) next.add(key)
+    else next.delete(key)
+    return next
+  }), [])
+  const track = useMemo<Track>(() => ({ failed, hold }), [failed, hold])
+  const heldItems = new Set([...held].map((k) => Number(k.split('|')[0])))
+  const left = (r: StockRow) => !linesOf.has(r.itemId) || heldItems.has(r.itemId)
+    || (r.lotTracked && uncounted(lots[r.itemId], linesOf.get(r.itemId)) !== 0)
   const rows = stocks.rows.filter((r) => !onlyLeft || left(r))
   const diffs = d.lines.filter((l) => l.diff !== 0)
   const diffItems = groupLines(diffs).size
@@ -178,12 +209,15 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
     setErr(undefined)
     try {
       const res = kind === 'complete'
-        ? await inOrder(() => post<StockCountDetail>(`/stock-counts/${d.id}/complete`))
+        ? await inOrder(() => {
+          if (failed.size > 0) throw new UnsavedError(`저장되지 않은 칸이 있습니다: ${[...failed.values()].join(', ')}. 다시 입력한 뒤 확정해 주세요.`)
+          return post<StockCountDetail>(`/stock-counts/${d.id}/complete`)
+        })
         : await api.post<StockCountDetail>(`/stock-counts/${d.id}/cancel`).then((r) => r.data)
       onChange(res)
       setConfirm(undefined)
     } catch (e) {
-      setErr(errorMessage(e))
+      setErr(e instanceof UnsavedError ? e.message : errorMessage(e))
       setConfirm(undefined)
     } finally {
       setBusy(false)
@@ -211,12 +245,12 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
         <ul className="grid gap-2">
           {/* 한 배열·같은 key: 고른 품목이 저장돼 센 줄로 옮겨 가도 입력칸이 그대로 남게 */}
           {[
-            ...picked.map((it) => <CountRow key={it.id} countId={d.id} itemId={it.id} name={it.name} sku={it.sku} unit={it.unit} pack={it} tracked={it.lotTracked} lots={lots[it.id]} onHand={null} onSaved={onChange} />),
-            ...extra.map((l) => <CountRow key={l.itemId} countId={d.id} itemId={l.itemId} name={l.itemName} sku={l.sku} unit={l.unit} pack={l} tracked={l.lotTracked} lots={lots[l.itemId]} onHand={null} lines={linesOf.get(l.itemId)} onSaved={onChange} />),
+            ...picked.map((it) => <CountRow key={it.id} countId={d.id} itemId={it.id} name={it.name} sku={it.sku} unit={it.unit} pack={it} tracked={it.lotTracked} lots={lots[it.id]} onHand={null} track={track} onSaved={onChange} />),
+            ...extra.map((l) => <CountRow key={l.itemId} countId={d.id} itemId={l.itemId} name={l.itemName} sku={l.sku} unit={l.unit} pack={l} tracked={l.lotTracked} lots={lots[l.itemId]} onHand={null} lines={linesOf.get(l.itemId)} track={track} onSaved={onChange} />),
           ]}
           {rows.map((r) => (
             <CountRow key={r.itemId} countId={d.id} itemId={r.itemId} name={r.itemName} sku={r.sku} unit={r.unit}
-              pack={r} tracked={r.lotTracked} lots={lots[r.itemId]} onHand={r.onHand} lines={linesOf.get(r.itemId)} onSaved={onChange} />
+              pack={r} tracked={r.lotTracked} lots={lots[r.itemId]} onHand={r.onHand} lines={linesOf.get(r.itemId)} track={track} onSaved={onChange} />
           ))}
           {rows.length === 0 && extra.length === 0 && picked.length === 0 && <Empty>{onlyLeft ? '모든 품목을 셌습니다.' : '품목이 없습니다.'}</Empty>}
         </ul>
@@ -266,12 +300,12 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
 }
 
 /** 품목 한 장: 보통은 입력칸 하나, 유통기한 관리 품목은 날짜마다 하나. */
-function CountRow({ countId, itemId, name, sku, unit, pack, tracked, lots, onHand, lines = [], onSaved }: {
+function CountRow({ countId, itemId, name, sku, unit, pack, tracked, lots, onHand, lines = [], track, onSaved }: {
   countId: number; itemId: number; name: string; sku: string; unit: string; pack: Pack; tracked: boolean
-  lots?: ItemLot[]; onHand: number | null; lines?: StockCountLine[]; onSaved: (d: StockCountDetail) => void
+  lots?: ItemLot[]; onHand: number | null; lines?: StockCountLine[]; track: Track; onSaved: (d: StockCountDetail) => void
 }) {
   const done = lines.length > 0 && (!tracked || uncounted(lots, lines) === 0)
-  const common = { countId, itemId, unit, pack, onSaved }
+  const common = { countId, itemId, unit, pack, track, onSaved }
   // 센 뒤에 유통기한 관리 설정이 바뀐 줄: 어느 날짜의 수량인지 알 수 없어 지우고 다시 센다
   const outdated = lines.filter((l) => tracked !== (l.expiresOn != null))
   const single = lines.find((l) => l.expiresOn == null)
@@ -323,10 +357,11 @@ function OutdatedLine({ countId, line, onSaved }: { countId: number; line: Stock
 /** 날짜별 입력: 장부에 있는 날짜 + 센 날짜 + 방금 추가한 날짜, 유통기한 순. */
 function LotInputs({ name, lots, lines, ...common }: {
   countId: number; itemId: number; unit: string; pack: Pack; name: string; lots: ItemLot[]; lines: StockCountLine[]
-  onSaved: (d: StockCountDetail) => void
+  track: Track; onSaved: (d: StockCountDetail) => void
 }) {
   const [added, setAdded] = useState<string[]>([])
   const [adding, setAdding] = useState<string>()
+  useHold(common.track, itemKey(common.itemId, 'add'), adding != null || added.some((x) => !lines.some((l) => l.expiresOn === x)))
   const today = todayKst()
   // 한 번 나온 날짜는 센 수량을 비워도 남긴다(다시 치는 중에 칸이 사라지지 않게)
   const seen = useRef(new Set<string>())
@@ -369,39 +404,69 @@ const lineUrl = (countId: number, itemId: number, expiresOn?: string | null) =>
   `/stock-counts/${countId}/lines/${itemId}${expiresOn ? `?expiresOn=${expiresOn}` : ''}`
 
 /** 센 수량 입력 한 칸(묶음이면 두 칸). 칸을 벗어나면 저장, 비우면 그 줄을 뺀다. */
-function CountInput({ countId, itemId, expiresOn, unit, pack, label, head, line, onSaved }: {
+function CountInput({ countId, itemId, expiresOn, unit, pack, label, head, line, track, onSaved }: {
   countId: number; itemId: number; expiresOn?: string; unit: string; pack: Pack; label: string; head: ReactNode
-  line?: StockCountLine; onSaved: (d: StockCountDetail) => void
+  line?: StockCountLine; track: Track; onSaved: (d: StockCountDetail) => void
 }) {
   const [value, setValue] = useState(line ? String(line.countedQty) : '')
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
   const [err, setErr] = useState<string>()
   // 마지막으로 보냈거나 서버에서 받은 값. 지금 칸이 이것과 다르면 아직 안 보낸 입력이라, 늦게 온 응답으로 덮지 않는다
   const synced = useRef(value)
+  // 응답을 기다리는 저장 수와 마지막으로 보낸 수량. 기다리는 동안은 서버 값이 아니라 보낸 값이 기준이다
+  const pending = useRef(0)
+  const sent = useRef<number>(undefined)
+  // 가장 최근 입력의 번호: 먼저 보낸 저장의 결과가 나중 입력의 상태(오류·실패 표시)를 지우지 않게
+  const latest = useRef(0)
+  const key = itemKey(itemId, expiresOn)
+  useHold(track, key, state !== 'idle' || countInputAction(value, line?.countedQty).kind !== 'skip')
+  useEffect(() => () => { track.failed.delete(key) }, [track, key])
   useEffect(() => {
-    if (value !== synced.current) return
+    if (pending.current > 0 || value !== synced.current) return
     synced.current = line ? String(line.countedQty) : ''
     setValue(synced.current)
   }, [line?.countedQty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
-    const act = countInputAction(value, line?.countedQty)
-    if (act.kind === 'skip') return
+    const act = countInputAction(value, pending.current > 0 ? sent.current : line?.countedQty)
+    if (act.kind === 'skip') {
+      track.failed.delete(key)
+      setErr(undefined)
+      setState(pending.current > 0 ? 'saving' : 'idle')
+      return
+    }
+    const seq = ++latest.current
     if (act.kind === 'invalid') {
+      track.failed.set(key, label.replace(' 센 수량', ''))
       setState('error')
       setErr(`0 이상 숫자(소수 셋째 자리까지)로 입력해 주세요. 비우면 이 ${expiresOn ? '날짜를' : '품목을'} 실사에서 뺍니다.`)
       return
     }
     setState('saving')
     synced.current = value
+    sent.current = act.kind === 'save' ? act.qty : undefined
+    pending.current++
     try {
-      onSaved(await inOrder(() => act.kind === 'delete'
-        ? api.delete<StockCountDetail>(lineUrl(countId, itemId, expiresOn))
-        : api.put<StockCountDetail>(lineUrl(countId, itemId), { countedQty: act.qty, ...(expiresOn && { expiresOn }) })
-      ).then((r) => r.data))
+      const saved = await inOrder(async () => {
+        try {
+          const r = await (act.kind === 'delete'
+            ? api.delete<StockCountDetail>(lineUrl(countId, itemId, expiresOn))
+            : api.put<StockCountDetail>(lineUrl(countId, itemId), { countedQty: act.qty, ...(expiresOn && { expiresOn }) }))
+          if (seq === latest.current) track.failed.delete(key)
+          return r.data
+        } catch (e) {
+          if (seq === latest.current) track.failed.set(key, label.replace(' 센 수량', '')) // 뒤에 선 확정이 이 칸을 빼고 나가지 않게
+          throw e
+        } finally {
+          pending.current--
+        }
+      })
+      onSaved(saved)
+      if (seq !== latest.current) return
       setState('idle')
       setErr(undefined)
     } catch (e) {
+      if (seq !== latest.current) return
       setState('error')
       setErr(errorMessage(e))
     }
