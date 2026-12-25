@@ -68,7 +68,7 @@
 - [x] A4 발주서 인쇄 — 구현 2026-12-22 (브랜치 feature/po-print), 브라우저 확인(사장, PC 폭: 매장 정보 빈 경고·매장 이름만, 내 정보에서 저장 후 보내는 곳, 창고 주소 납품 장소, 단가 일부 빈 → "단가 미정 품목 있음", 0.5×18,333.33=9,167 합계 94,667원, DRAFT·직원은 버튼 없음·직원 주소 직접 입력은 권한 없음). 실제 인쇄 미리보기(Ctrl+P)는 대화상자라 미확인 ([설계](docs/superpowers/specs/2026-12-22-po-print-design.md), [계획](docs/superpowers/plans/2026-12-22-po-print.md))
 - [x] A5 현재고 분류 필터·정렬 — 구현 2026-12-22 (브랜치 feature/stock-filter-sort), 브라우저 확인(사장, PC 폭: 칩 합 61 = 건수, 원두 칩 15건, 부족한 순 비율 순, 가용 순 더 보기 후 61줄 정렬·중복 없음, 유통기한 순 지난 로트 먼저, 새로고침 후 분류·정렬 기억, 없어진 분류 기억 → 전체로, 가용 머리 클릭 ▲; 375px iframe에서 페이지 가로 스크롤 없음·칩 줄만 가로 스크롤) ([설계](docs/superpowers/specs/2026-12-22-stock-filter-sort-design.md), [계획](docs/superpowers/plans/2026-12-22-stock-filter-sort.md))
 - **다음에 이어서 할 일 (2026-12-22 기록, 사용자가 확인한 목록)** — 새 단계는 설계(brainstorming)부터:
-  1. **B1 단위 환산** — 설계 작성, 승인 대기(브랜치 feature/pack-unit, [설계](docs/superpowers/specs/2026-12-25-pack-unit-design.md)). 승인되면 계획(writing-plans) → 구현
+  1. **B1 단위 환산** — 설계 승인, 계획 검토 대기(브랜치 feature/pack-unit, [설계](docs/superpowers/specs/2026-12-25-pack-unit-design.md), [계획](docs/superpowers/plans/2026-12-25-pack-unit.md)). 다음은 구현
   2. (작은 수정, B1 전후 아무 때나) 품목 수정에서 분류 비우면 지우기(`""` = 지움, 바코드와 같은 규칙) — A5 검토에서 발견, 사용자에게 제안만 함
   3. 로트 2단계(이동·실사 로트 처리, CSV 유통기한 열, 수불부 로트 열) — 필요해지면
   4. 4-2 배포(Docker·GitHub Actions·EC2/RDS·Nginx HTTPS, README·회고) — 미뤄 둠
