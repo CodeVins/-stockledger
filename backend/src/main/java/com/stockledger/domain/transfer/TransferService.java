@@ -7,6 +7,7 @@ import com.stockledger.domain.item.ItemRepository;
 import com.stockledger.domain.item.ItemService;
 import com.stockledger.domain.member.Member;
 import com.stockledger.domain.member.MemberRepository;
+import com.stockledger.domain.stock.AppliedChange;
 import com.stockledger.domain.stock.BalanceDelta;
 import com.stockledger.domain.stock.LedgerReason;
 import com.stockledger.domain.stock.LedgerType;
@@ -29,6 +30,7 @@ import com.stockledger.global.idempotency.IdempotencyService;
 import com.stockledger.global.security.LoginMember;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,6 +93,7 @@ public class TransferService {
 
     /**
      * 출발(REQUESTED만): 줄마다 출발 창고 실재고 −qty·할당 −qty + 원장 TRANSFER_OUT, 도착 창고 이동중 +qty(원장 없음).
+     * 유통기한 관리 품목은 지나지 않은 로트를 빠른 순으로 싣고, 나뉜 날짜를 줄에 남긴다.
      * 요청 뒤 비활성이 된 품목·창고도 허용(이미 확보된 물건).
      */
     public TransferDetail ship(LoginMember me, String key, Long id) {
@@ -106,7 +109,11 @@ public class TransferService {
                         null, me.memberId(), t.getMemo(), REF_TRANSFER, t.getId()));
                 changes.add(balanceOnly(me, l.getItemId(), t.getToWarehouseId(), BalanceDelta.inTransit(q)));
             }
-            stockService.applyAll(changes);
+            List<AppliedChange> applied = stockService.applyAll(changes);
+            for (int i = 0; i < t.getLines().size(); i++) { // 줄마다 변경 두 개(출발·도착 창고) 중 앞의 것
+                TransferLine line = t.getLines().get(i);
+                applied.get(2 * i).lots().forEach(p -> line.addLot(p.expiresOn(), p.qty().negate()));
+            }
             return flushedDetail(t);
         });
     }
@@ -118,30 +125,42 @@ public class TransferService {
     public TransferDetail receive(LoginMember me, String key, Long id, TransferReceiveRequest req) {
         return run(me, key, "/api/transfers/" + id + "/receive", req, () -> {
             Map<Long, BigDecimal> received = new HashMap<>();
+            Map<Long, Map<LocalDate, BigDecimal>> receivedLots = new HashMap<>();
             for (TransferReceiveLineRequest r : req.lines()) {
-                if (received.put(r.lineId(), r.receivedQty()) != null) {
+                BigDecimal before = r.expiresOn() == null ? received.put(r.lineId(), r.receivedQty())
+                        : receivedLots.computeIfAbsent(r.lineId(), k -> new HashMap<>())
+                                .put(r.expiresOn(), r.receivedQty());
+                if (before != null) {
                     throw new BusinessException(ErrorCode.INVALID_INPUT);
                 }
             }
             Transfer t = get(me.storeId(), id);
-            t.receive(me.memberId(), Instant.now(), received);
+            t.receive(me.memberId(), Instant.now(), received, receivedLots);
             lockDocument();
             String memo = trimToNull(req.memo());
             List<StockChange> changes = new ArrayList<>();
             for (TransferLine l : t.getLines()) {
-                BigDecimal q = l.getQty();
-                changes.add(new StockChange(me.storeId(), l.getItemId(), t.getToWarehouseId(),
-                        LedgerType.TRANSFER_IN, null, new BalanceDelta(q, BigDecimal.ZERO, q.negate()), null,
-                        me.memberId(), memo, REF_TRANSFER, t.getId()));
-                if (l.getLostQty().signum() > 0) {
-                    changes.add(new StockChange(me.storeId(), l.getItemId(), t.getToWarehouseId(),
-                            LedgerType.ADJUSTMENT, LedgerReason.TRANSIT_LOSS, BalanceDelta.onHand(l.getLostQty().negate()),
-                            null, me.memberId(), memo, REF_TRANSFER, t.getId()));
+                if (l.getLots().isEmpty()) {
+                    addArrival(changes, me, t, l.getItemId(), l.getQty(), l.getLostQty(), memo, null);
                 }
+                l.getLots().forEach(lot -> addArrival(changes, me, t, l.getItemId(), lot.getQty(), lot.getLostQty(),
+                        memo, lot.getExpiresOn()));
             }
             stockService.applyAll(changes);
             return flushedDetail(t);
         });
+    }
+
+    private static void addArrival(List<StockChange> changes, LoginMember me, Transfer t, Long itemId, BigDecimal qty,
+                                   BigDecimal lost, String memo, LocalDate expiresOn) {
+        changes.add(new StockChange(me.storeId(), itemId, t.getToWarehouseId(), LedgerType.TRANSFER_IN, null,
+                new BalanceDelta(qty, BigDecimal.ZERO, qty.negate()), null, me.memberId(), memo, REF_TRANSFER,
+                t.getId()).withLot(expiresOn, null));
+        if (lost.signum() > 0) {
+            changes.add(new StockChange(me.storeId(), itemId, t.getToWarehouseId(), LedgerType.ADJUSTMENT,
+                    LedgerReason.TRANSIT_LOSS, lost.negate(), null, me.memberId(), memo, REF_TRANSFER, t.getId())
+                    .withLot(expiresOn, null));
+        }
     }
 
     /** 취소(REQUESTED만): 줄마다 출발 창고 할당 −qty. 원장 없음. */
@@ -210,7 +229,9 @@ public class TransferService {
         List<TransferDetail.Line> lines = t.getLines().stream().map(l -> {
             Item item = items.get(l.getItemId());
             return new TransferDetail.Line(l.getId(), l.getItemId(), item.getSku(), item.getName(), l.getQty(),
-                    l.getReceivedQty(), l.getLostQty());
+                    l.getReceivedQty(), l.getLostQty(), item.getUnit(), item.isLotTracked(),
+                    l.getLots().stream().map(x -> new TransferDetail.Lot(x.getExpiresOn(), x.getQty(),
+                            x.getReceivedQty(), x.getLostQty())).toList());
         }).toList();
         return new TransferDetail(t.getId(), t.getStatus(), from.getId(), from.getName(), to.getId(), to.getName(),
                 t.getMemo(), t.getRequestedAt(), names.get(t.getRequestedBy()), t.getShippedAt(),
@@ -230,9 +251,6 @@ public class TransferService {
             Item item = itemService.get(storeId, l.itemId());
             if (!item.isActive()) {
                 throw new BusinessException(ErrorCode.INACTIVE_TARGET);
-            }
-            if (item.isLotTracked()) { // 로트 이동은 2단계
-                throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED);
             }
         }
     }

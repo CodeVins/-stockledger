@@ -77,7 +77,7 @@ public enum ErrorCode {
     // 8단계 로트·유통기한
     LOT_NOT_FOUND(HttpStatus.NOT_FOUND, "로트를 찾을 수 없습니다."),
     EXPIRY_REQUIRED(HttpStatus.BAD_REQUEST, "유통기한 관리 품목은 유통기한이 필요합니다."),
-    EXPIRED_STOCK_ONLY(HttpStatus.CONFLICT, "유통기한 지난 재고만 있습니다. 폐기해 주세요."),
+    EXPIRED_STOCK_ONLY(HttpStatus.CONFLICT, "유통기한이 지나지 않은 재고가 모자랍니다. 지난 재고는 폐기해 주세요."),
     LOT_NOT_SUPPORTED(HttpStatus.CONFLICT, "유통기한 관리 품목은 아직 이 기능을 쓸 수 없습니다."),
     LOT_TRACKING_LOCKED(HttpStatus.CONFLICT, "재고가 남아 있어 유통기한 관리를 바꿀 수 없습니다.");
 

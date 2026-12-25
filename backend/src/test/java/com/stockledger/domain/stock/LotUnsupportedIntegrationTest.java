@@ -50,13 +50,6 @@ class LotUnsupportedIntegrationTest {
     }
 
     @Test
-    void 관리_품목_이동_요청_409() throws Exception {
-        long x = createLotItem(mvc, owner.token(), "MILK", "우유");
-        returnIn(mvc, owner.token(), x, main, 3, TODAY.plusDays(5));
-        assertThat(transfer(x, 409).get("code").asText()).isEqualTo("LOT_NOT_SUPPORTED");
-    }
-
-    @Test
     void 비관리_품목_이동은_그대로() throws Exception {
         long y = createItem(mvc, owner.token(), "CUP", "컵");
         openStock(mvc, owner.token(), y, main, "3");

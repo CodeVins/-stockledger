@@ -82,7 +82,7 @@ public class StockService {
             }
             throw e;
         }
-        List<LotPart> lots = applyLots(c);
+        List<LotPart> lots = applyLots(c, balance);
         if (!c.writesLedger()) {
             return new AppliedChange(List.of(), balance, lots);
         }
@@ -102,15 +102,19 @@ public class StockService {
      * 유통기한 관리 품목이면 실재고 증감을 로트에도 반영한다(잔액 행을 잠근 뒤라 lot_tracked 변경과 직렬화된다).
      * 관리 안 하는 품목에 로트 지정이 오면 거절한다(조용히 무시하면 화면 실수를 숨긴다).
      */
-    private List<LotPart> applyLots(StockChange c) {
+    private List<LotPart> applyLots(StockChange c, BalanceSnapshot balance) {
         boolean hasLotInput = c.expiresOn() != null || c.lotId() != null;
         BigDecimal dOnHand = c.delta().onHand();
         // FOR SHARE: 표시를 바꾸는 트랜잭션(품목 행 FOR UPDATE)이 진행 중이면 커밋을 기다려 새 값으로 처리하고,
         // 이 업무가 끝날 때까지 표시 변경을 막는다(그사이 잔액이 생겨 로트 합계가 어긋나지 않게)
         boolean tracked = Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT lot_tracked FROM item WHERE id = ? FOR SHARE", Boolean.class, c.itemId()));
-        if (tracked && (c.delta().allocated().signum() != 0 || c.delta().inTransit().signum() != 0)) {
-            throw new BusinessException(ErrorCode.LOT_NOT_SUPPORTED); // 로트 이동은 2단계
+        if (tracked && dOnHand.signum() == 0 && !hasLotInput) {
+            // 실재고가 그대로면 로트도 그대로. 이동 요청이 잡는 양은 지나지 않은 로트로 감당돼야 출발할 수 있다
+            if (c.delta().allocated().signum() > 0) {
+                lotAllocator.assertReservable(c.itemId(), c.warehouseId(), balance.allocated(), LocalDate.now(KST));
+            }
+            return List.of();
         }
         if (!tracked || dOnHand.signum() == 0) {
             if (hasLotInput) {
@@ -131,15 +135,17 @@ public class StockService {
             }
             return List.of(lotAllocator.increase(c.storeId(), c.itemId(), c.warehouseId(), c.expiresOn(), dOnHand));
         }
-        if (c.expiresOn() != null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, "나가는 재고에는 유통기한을 지정하지 않습니다.");
-        }
         boolean issue = c.type() == LedgerType.ISSUE && !correction;
-        if (issue && c.lotId() != null) {
+        if (issue && hasLotInput) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "출고는 유통기한 빠른 순으로 자동 처리합니다.");
         }
-        return lotAllocator.decrease(c.itemId(), c.warehouseId(), c.lotId(), dOnHand.negate(), issue,
-                LocalDate.now(KST));
+        if (c.expiresOn() != null) {
+            return List.of(lotAllocator.decreaseOn(c.itemId(), c.warehouseId(), c.expiresOn(), dOnHand.negate()));
+        }
+        // 출고는 이동 요청이 잡아 둔 양을 남긴다. 폐기·공급처 반품·실사는 이미 없어진 물건의 기록이라 막지 않는다
+        return lotAllocator.decrease(c.itemId(), c.warehouseId(), c.lotId(), dOnHand.negate(),
+                issue || c.type() == LedgerType.TRANSFER_OUT, LocalDate.now(KST),
+                issue ? balance.allocated() : BigDecimal.ZERO);
     }
 
     /**

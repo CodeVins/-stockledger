@@ -1,5 +1,6 @@
 package com.stockledger.domain.transfer;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -8,7 +9,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -39,10 +46,24 @@ public class TransferLine {
     @Column(precision = 12, scale = 3)
     private BigDecimal lostQty;
 
+    /** 유통기한 관리 품목만, 출발한 뒤에 있다. */
+    @OneToMany(mappedBy = "line", cascade = CascadeType.ALL)
+    @OrderBy("expiresOn")
+    private List<TransferLineLot> lots = new ArrayList<>();
+
     TransferLine(Transfer transfer, Long itemId, BigDecimal qty) {
         this.transfer = transfer;
         this.itemId = itemId;
         this.qty = qty;
+    }
+
+    public List<TransferLineLot> getLots() {
+        return Collections.unmodifiableList(lots);
+    }
+
+    /** 출발 때 정해진 날짜별 수량(유통기한 빠른 순으로 부른다). */
+    void addLot(LocalDate expiresOn, BigDecimal qty) {
+        lots.add(new TransferLineLot(this, expiresOn, qty));
     }
 
     void receive(BigDecimal received) {

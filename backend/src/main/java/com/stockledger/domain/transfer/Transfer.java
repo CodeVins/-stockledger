@@ -16,8 +16,11 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -121,10 +124,35 @@ public class Transfer extends BaseTimeEntity {
      * 0 ≤ 받은 ≤ 보낸, 모자란 만큼은 손실(lostQty)로 기록.
      */
     public void receive(Long memberId, Instant now, Map<Long, BigDecimal> receivedByLineId) {
+        receive(memberId, now, receivedByLineId, Map.of());
+    }
+
+    /**
+     * 도착. 날짜별로 실린 줄(lots 있음)은 byLot에 보낸 날짜를 모두, 나머지 줄은 byLine에 한 번씩 있어야 한다.
+     * 날짜별 줄의 받은 수량·손실은 날짜 합계.
+     */
+    public void receive(Long memberId, Instant now, Map<Long, BigDecimal> byLine,
+                        Map<Long, Map<LocalDate, BigDecimal>> byLot) {
         requireStatus(TransferStatus.SHIPPED);
         Set<Long> lineIds = lines.stream().map(TransferLine::getId).collect(Collectors.toSet());
-        if (!lineIds.equals(receivedByLineId.keySet())) {
+        Set<Long> given = new HashSet<>(byLine.keySet());
+        given.addAll(byLot.keySet());
+        if (!lineIds.equals(given)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        Map<Long, BigDecimal> receivedByLineId = new HashMap<>(byLine);
+        for (TransferLine line : lines) {
+            Map<LocalDate, BigDecimal> dates = byLot.get(line.getId());
+            if (line.getLots().isEmpty()) {
+                if (dates != null) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT);
+                }
+                continue;
+            }
+            if (byLine.containsKey(line.getId())) {
+                throw new BusinessException(ErrorCode.EXPIRY_REQUIRED);
+            }
+            receivedByLineId.put(line.getId(), receiveLots(line, dates));
         }
         for (TransferLine line : lines) {
             BigDecimal received = receivedByLineId.get(line.getId());
@@ -139,6 +167,26 @@ public class Transfer extends BaseTimeEntity {
         this.status = TransferStatus.RECEIVED;
         this.receivedBy = memberId;
         this.receivedAt = now;
+    }
+
+    private static BigDecimal receiveLots(TransferLine line, Map<LocalDate, BigDecimal> dates) {
+        if (!line.getLots().stream().map(TransferLineLot::getExpiresOn).collect(Collectors.toSet())
+                .equals(dates.keySet())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        for (TransferLineLot lot : line.getLots()) {
+            BigDecimal received = dates.get(lot.getExpiresOn());
+            if (received.signum() < 0) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            if (received.compareTo(lot.getQty()) > 0) {
+                throw new BusinessException(ErrorCode.RECEIVED_EXCEEDS_SHIPPED);
+            }
+            lot.receive(received);
+            sum = sum.add(received);
+        }
+        return sum;
     }
 
     public boolean hasLoss() {
