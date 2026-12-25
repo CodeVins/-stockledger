@@ -95,6 +95,12 @@ export function splitPack(total: number, size: number): { packs: number; rest: n
   return { packs: Math.floor(t / s), rest: (t % s) / 1000 }
 }
 
+/** 낱개 수량을 담는 데 필요한 묶음 수(올림). */
+export function packsFor(qty: number, size: number): number {
+  const { packs, rest } = splitPack(qty, size)
+  return rest > 0 ? packs + 1 : packs
+}
+
 /** 두 칸(묶음·낱개) 글자 → 낱개 합계 글자. 둘 다 빈칸이면 '', 한 칸만 비면 0, 형식 오류는 'NaN'(parseQty가 거부). */
 export function joinPack(packs: string, rest: string, size: number): string {
   if (packs.trim() === '' && rest.trim() === '') return ''

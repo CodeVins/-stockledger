@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ItemPicker, Sheet } from '../../components/Pickers'
 import { Button, Empty, Input, QtyInput, Select } from '../../components/ui'
 import { useApi } from '../../lib/api'
-import { fmtQty, packsToQty, parseQty, suggestionText } from '../../lib/format'
+import { fmtQty, packsFor, packsToQty, parseQty, suggestionText } from '../../lib/format'
 import type { Pack, ReorderSuggestion } from '../../lib/types'
 
 /** 발주 줄 입력. byPack이면 qty는 묶음 수·단가는 묶음 가격, 아니면 낱개. */
@@ -38,7 +38,7 @@ export default function LinesEditor({ lines, onChange, warehouseId, supplierId }
   const fill = () => onChange(lines.map((l) => {
     const q = sugOf.get(l.itemId)?.suggestedQty
     if (q == null || q <= 0) return l
-    return { ...l, qty: String(l.byPack && l.packSize != null ? Math.ceil(q / l.packSize) : q) }
+    return { ...l, qty: String(l.byPack && l.packSize != null ? packsFor(q, l.packSize) : q) }
   }))
   const update = (i: number, patch: Partial<EditLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
 

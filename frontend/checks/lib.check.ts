@@ -1,6 +1,6 @@
 // 실행: npm run check  (Node 타입 제거 기능으로 바로 돈다. 프레임워크 없음)
 import assert from 'node:assert/strict'
-import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, joinPack, packText, packsToQty, parseExtras, parseQty, poAmounts, readStockView, splitPack, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
+import { countInputAction, expiryLabel, expiryStatus, firstDefault, canPrintPo, fmtWon, itemsLabel, joinPack, packsFor, packText, packsToQty, parseExtras, parseQty, poAmounts, readStockView, splitPack, stockSortLabel, suggestionText, todayKst } from '../src/lib/format.ts'
 import { keyFor } from '../src/lib/api.ts'
 import { addLine, lineError, toBatchLines } from '../src/lib/cart.ts'
 
@@ -141,6 +141,10 @@ assert.equal(packsToQty('2', 12), 24)
 assert.equal(packsToQty('3', 0.1), 0.3)
 assert.equal(packsToQty('0', 12), null)
 assert.equal(packsToQty('1.5', 12), null)
+// 권장 채우기: 서버가 배수로 준 값에 한 묶음을 더하지 않는다(4.2 / 0.7 = 6.000000000000001)
+assert.equal(packsFor(4.2, 0.7), 6)
+assert.equal(packsFor(24, 12), 2)
+assert.equal(packsFor(17, 12), 2)
 const box = { packName: '박스', packSize: 12 }
 assert.equal(packText(24, '팩', box), '2박스 (24팩)')
 assert.equal(packText(23, '팩', box), '1박스 + 11팩 (23팩)')

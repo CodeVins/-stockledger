@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../../auth/Session'
 import { useDebounced, ConfirmSheet, ItemPicker, SearchBox, Sheet } from '../../components/Pickers'
@@ -156,8 +156,11 @@ function Counting({ d, onChange }: { d: StockCountDetail; onChange: (d: StockCou
       {stocks.error && <Notice kind="error">{stocks.error}</Notice>}
       {stocks.loading && stocks.rows.length === 0 ? <Loading /> : (
         <ul className="grid gap-2">
-          {picked.map((it) => <CountRow key={`p${it.id}`} countId={d.id} itemId={it.id} name={it.name} sku={it.sku} unit={it.unit} pack={it} onHand={null} onSaved={onChange} />)}
-          {extra.map((l) => <CountRow key={`x${l.itemId}`} countId={d.id} itemId={l.itemId} name={l.itemName} sku={l.sku} unit={l.unit} pack={l} onHand={null} line={l} onSaved={onChange} />)}
+          {/* 한 배열·같은 key: 고른 품목이 저장돼 센 줄로 옮겨 가도 입력칸이 그대로 남게 */}
+          {[
+            ...picked.map((it) => <CountRow key={it.id} countId={d.id} itemId={it.id} name={it.name} sku={it.sku} unit={it.unit} pack={it} onHand={null} onSaved={onChange} />),
+            ...extra.map((l) => <CountRow key={l.itemId} countId={d.id} itemId={l.itemId} name={l.itemName} sku={l.sku} unit={l.unit} pack={l} onHand={null} line={l} onSaved={onChange} />),
+          ]}
           {rows.map((r) => (
             <CountRow key={r.itemId} countId={d.id} itemId={r.itemId} name={r.itemName} sku={r.sku} unit={r.unit}
               pack={r} onHand={r.onHand} line={lineOf.get(r.itemId)} onSaved={onChange} />
@@ -214,7 +217,13 @@ function CountRow({ countId, itemId, name, sku, unit, pack, onHand, line, onSave
   const [value, setValue] = useState(line ? String(line.countedQty) : '')
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
   const [err, setErr] = useState<string>()
-  useEffect(() => setValue(line ? String(line.countedQty) : ''), [line?.countedQty]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 마지막으로 보냈거나 서버에서 받은 값. 지금 칸이 이것과 다르면 아직 안 보낸 입력이라, 늦게 온 응답으로 덮지 않는다
+  const synced = useRef(value)
+  useEffect(() => {
+    if (value !== synced.current) return
+    synced.current = line ? String(line.countedQty) : ''
+    setValue(synced.current)
+  }, [line?.countedQty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     const act = countInputAction(value, line?.countedQty)
@@ -225,6 +234,7 @@ function CountRow({ countId, itemId, name, sku, unit, pack, onHand, line, onSave
       return
     }
     setState('saving')
+    synced.current = value
     const url = `/stock-counts/${countId}/lines/${itemId}`
     try {
       onSaved(await (act.kind === 'delete' ? api.delete<StockCountDetail>(url) : api.put<StockCountDetail>(url, { countedQty: act.qty })).then((r) => r.data))
