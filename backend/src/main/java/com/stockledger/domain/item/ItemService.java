@@ -53,9 +53,8 @@ public class ItemService {
         if (barcode != null && itemRepository.existsByStoreIdAndBarcodeAndIdNot(storeId, barcode, id)) {
             throw new BusinessException(ErrorCode.DUPLICATE_BARCODE);
         }
-        // 바코드: null = 그대로, "" = 지우기
-        item.update(trimToNull(req.name()), trimToNull(req.unit()), trimToNull(req.category()),
-                req.barcode() == null ? null : (barcode == null ? "" : barcode), req.active());
+        // 분류·바코드: null = 그대로, "" = 지우기
+        item.update(trimToNull(req.name()), trimToNull(req.unit()), req.category(), req.barcode(), req.active());
         // 묶음: 둘 다 null = 그대로, 이름만 "" = 지우기, 둘 다 있으면 변경
         if (req.packName() != null || req.packSize() != null) {
             item.changePack(toPack(req.packName(), req.packSize()));

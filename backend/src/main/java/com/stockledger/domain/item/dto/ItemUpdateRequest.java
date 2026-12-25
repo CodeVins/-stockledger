@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
-/** null인 필드는 바꾸지 않는다. SKU는 수정 불가. 묶음은 이름·크기를 함께 보내고, packName만 ""면 지운다. */
+/** null인 필드는 바꾸지 않는다. SKU는 수정 불가. 분류·바코드는 ""면 지운다. 묶음은 이름·크기를 함께 보내고, packName만 ""면 지운다. */
 public record ItemUpdateRequest(
         @Size(min = 1, max = 100) @Pattern(regexp = ".*\\S.*", message = "공백만 입력할 수 없습니다") String name,
         @Size(min = 1, max = 20) @Pattern(regexp = ".*\\S.*", message = "공백만 입력할 수 없습니다") String unit,

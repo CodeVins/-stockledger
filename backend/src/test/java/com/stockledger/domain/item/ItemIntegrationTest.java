@@ -75,6 +75,23 @@ class ItemIntegrationTest {
     }
 
     @Test
+    void 분류는_빈_값이면_지우고_안_보내면_유지() throws Exception {
+        Owner owner = signup(mvc);
+        long id = postJson(mvc, owner.token(), "/api/items",
+                Map.of("sku", "S1", "name", "원두", "unit", "kg", "category", "재료"), 201).get("id").asLong();
+        String url = "/api/items/" + id;
+
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("name", "원두 A"), 200).get("category").asText())
+                .isEqualTo("재료");
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("category", " 음료 "), 200).get("category").asText())
+                .isEqualTo("음료");
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("category", ""), 200).get("category").isNull()).isTrue();
+        patchJson(mvc, owner.token(), url, Map.of("category", "재료"), 200);
+        assertThat(patchJson(mvc, owner.token(), url, Map.of("category", "  "), 200).get("category").isNull()).isTrue();
+        assertThat(getJson(mvc, owner.token(), url, 200).get("category").isNull()).isTrue();
+    }
+
+    @Test
     void 필수값_누락은_400() throws Exception {
         Owner owner = signup(mvc);
         JsonNode res = postJson(mvc, owner.token(), "/api/items", Map.of("sku", "", "name", "x"), 400);
